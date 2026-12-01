@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.1.1
+
+- Keep an occupied main-line draft instead of treating `preserved` as a broken composer.
+- Carry a selection back only when it comes from the current side chat.
+- Accept only a summary from a newer turn; fail explicitly on timeout instead of carrying a stale answer.
+- Restore side-chat origins with a null fork point and use the extension priority band for the third-party tab.
+- Show the live session title in the side-chat tab.
+- Clarify the implemented scope and carry-back boundaries in both READMEs and the design blueprint.
+
+## 0.1.0
+
+- Initial public release: fork from a completed turn, full chat in the right sidebar, selection to side chat, carry conclusion back to the main composer, background-context carry, blank side chats, archive prompt, and title activity pulse.
