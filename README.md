@@ -17,7 +17,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 ### Branching and the session
 
 - **Branch from any turn.** Every finished answer in the main line carries a `◫` action that forks at that turn and opens the child in the right sidebar. Unlike the built-in branch, it does not navigate the main window away.
-- **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals.
+- **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals. Side chats start in read-only consultation; use the control in the side-chat tab to allow writes for that session.
 - **Visible activity.** While a side chat keeps running in the background, its tab title pulses, so you do not have to switch to it to find out.
 
 ### Carrying back
@@ -105,6 +105,7 @@ None of this is authentication — the GUI's own login is the only credential on
 - **A fork is always listed.** DSH has no hidden flag for sessions, and the supported alternatives cost more than they save: archiving makes a session unable to run a turn, and the subagent origin turns the composer read-only. The plugin settles for making rows distinguishable (a timestamped title) and asking whether to archive when the tab closes.
 - **An archived side chat cannot be resumed.** That is DSH's own gate: an archived session is rejected before its first step. Archive only the ones you are done with.
 - **The summary is a real model call.** A carry costs one extra call and one extra message, and the side chat reads as running while it happens. If it does not finish within two minutes the carry fails explicitly rather than carrying a stale answer.
+- **Consultation is the default.** A side chat starts read-only; file changes, shells, terminals, and other side-effecting tool families are denied until you explicitly allow writes for that session. The grant is per side chat and is not persisted across a harness restart.
 - **The host routes are optional.** Without a webserver (headless, tui) the panel still works and carry-back degrades to copy and paste.
 - **Parentage is stored per browser.** The child-to-parent map lives in `localStorage` under `dsh.side-chat.v1`. After clearing storage or switching browsers, a fork is still recognisable through the catalog's `parentSessionId`, so carry-back keeps working.
 - **The selection button is a document-level element.** A text selection is a browser fact rather than a session one, so the button is not a session-scoped seat; it hides itself when the selection sits inside one of its own panels.

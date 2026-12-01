@@ -973,6 +973,32 @@ test('a cold main line makes context carry fail instead of waking it', async () 
   )
 })
 
+test('the side-chat tab exposes a consultation control for the selected child only', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const element = tabSlot.component({
+    useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+  })
+  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
+  assert.equal(element.props.children[0].props.sessionId, 'session-child-1')
+})
+
+test('the side-chat tab keeps the access control outside the embedded conversation', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const element = tabSlot.component({
+    useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+  })
+  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
+  assert.deepEqual(element.props.children[1].props.session, {})
+})
+
 test('the resource provider retains the child for the tab lifetime and releases it', async () => {
   const { ctx } = await loadPlugin()
   const controller = new AbortController()

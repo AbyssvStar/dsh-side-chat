@@ -5,6 +5,7 @@
 - Add an editable carry-back review before changing the main line.
 - Let the review choose a main draft or background context; Shift preselects context.
 - Support Escape to cancel the review without touching the parent.
+- Add per-side-chat consultation mode, defaulting to read-only and requiring an explicit switch before side-effecting tools run.
 - Offer an explicit second confirmation before replacing an occupied main draft.
 
 ## 0.1.1
