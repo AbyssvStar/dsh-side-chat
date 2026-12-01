@@ -604,6 +604,20 @@ test('the sidebar guide offers a branch and a blank side chat', async () => {
   assert.match(ctx.calls.rename.at(-1).title, /^chat.prefix\d{2}-\d{2} \d{2}:\d{2}$/)
 })
 
+test('the guide lists only reopenable children of the current main line', async () => {
+  const { ctx: state } = await loadPlugin()
+  const guide = state.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
+  state.summaries['session-child-1'] = { displayTitle: '侧聊 · 第一项', parentSessionId: 'session-parent', running: false }
+  state.summaries['session-child-2'] = { displayTitle: '已归档', parentSessionId: 'session-parent', archived: true, running: false }
+  state.summaries['session-child-3'] = { displayTitle: '另一个主线', parentSessionId: 'session-other', running: false }
+  state.summaries['session-child-4'] = { displayTitle: '子代理', parentSessionId: 'session-parent', origin: 'subagent', running: false }
+  const injected = guide.definition.inject('session-parent')
+  assert.deepEqual(injected.history.map((item) => item.sessionId), ['session-child-1'])
+  injected.openHistory(injected.history[0])
+  assert.equal(state.calls.openResource.at(-1).address, 'dsh-resource://sidechat/session/session-child-1?parent=session-parent')
+})
+
+
 test('the guide capsule tells a branch from a blank chat', async () => {
   const { ctx } = await loadPlugin()
   const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
