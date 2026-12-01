@@ -402,11 +402,17 @@ function settle() {
  */
 function handoffThen(before, after) {
   let reads = 0
+  const first = typeof before === 'string' ? { text: before, turn: 1 } : before
+  const latest = typeof after === 'string' ? { text: after, turn: 2 } : after
   return () => {
     reads += 1
     return {
       status: 200,
-      body: { ok: true, text: reads === 1 ? before : after, turn: reads === 1 ? 1 : 2 },
+      body: {
+        ok: true,
+        text: reads === 1 ? first.text : latest.text,
+        turn: reads === 1 ? first.turn : latest.turn,
+      },
     }
   }
 }
@@ -672,6 +678,46 @@ test('carry-back summarises the side chat before carrying it', async () => {
   } finally {
     delete globalThis.getSelection
   }
+})
+
+test('carry-back rejects an older answer that merely changed on disk', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen({ text: 'old answer', turn: 4 }, { text: 'unrelated old answer', turn: 4 })
+
+  const originalNow = Date.now
+  let now = 0
+  Date.now = () => now
+  const originalSetTimeout = globalThis.setTimeout
+  globalThis.setTimeout = (callback) => {
+    now += 121000
+    callback()
+    return 0
+  }
+
+  try {
+    await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryTimedOut/)
+    assert.equal(sink.drafts.length, 0)
+  } finally {
+    Date.now = originalNow
+    globalThis.setTimeout = originalSetTimeout
+  }
+})
+
+test('carry-back accepts a summary from a newer turn', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen({ text: 'old answer', turn: 4 }, { text: 'fresh summary', turn: 5 })
+
+  const result = await turnTail(ctx).inject(childId).run(0)
+  assert.equal(result, 'drafted')
+  assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\nfresh summary')
 })
 
 test('a side chat offers carry-back from its own turns, across a reload', async () => {
