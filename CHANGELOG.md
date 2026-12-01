@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add an editable carry-back review before changing the main line.
+- Let the review choose a main draft or background context; Shift preselects context.
+- Support Escape to cancel the review without touching the parent.
+
 ## 0.1.1
 
 - Keep an occupied main-line draft instead of treating `preserved` as a broken composer.

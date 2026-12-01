@@ -22,9 +22,9 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 ### Carrying back
 
-- **Summarise, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript — and then puts the conclusion into the parent's composer. Whether it is sent is up to you.
+- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you choose the parent draft or background context. Whether it is sent is up to you.
 - **Carry only a side-chat selection.** Select text in the side chat before pressing `↩` and that passage is carried instead of a summary. A selection elsewhere on the page is ignored.
-- **Never speaks for you.** A carry writes a draft. An existing main-line draft is left untouched and reported explicitly. If the composer cannot take it (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while pressing `↩` queues the conclusion as background context instead.
+- **Never speaks for you.** A carry writes a draft. An existing main-line draft is left untouched and reported explicitly. If the composer cannot take it (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while opening the review preselects background context; nothing is written until you confirm.
 
 ### Entries
 
@@ -83,9 +83,9 @@ GET /side-chat/handoff?child=<sessionId>&parent=<parentSessionId>
 
 The host scans the child's log read-only through `sessionPersistence` and returns the last assistant message that carries text. A carry takes two steps: read the current answer as a baseline, trigger the side chat's summary, then poll that route until an answer from a newer turn appears and the turn has finished. If the summary does not finish within two minutes, the carry fails explicitly rather than carrying a stale answer.
 
-**Writing the draft.** The conclusion is written into the main composer with `requestDraftInitialization`. An occupied draft returns `preserved`: the plugin reports that conflict without overwriting the draft. A blocked or unavailable composer fails loudly rather than falling back to another channel or speaking for the user.
+**Review and writing.** The generated conclusion or selected passage opens in an editable review card. Confirming the draft writes through `requestDraftInitialization`; an occupied draft returns `preserved`, so the plugin reports the conflict without overwriting it. A blocked or unavailable composer fails loudly rather than falling back to another channel or speaking for the user. Escape cancels without changing the main line.
 
-**Carrying as context.** Holding Shift while carrying uses `agent.inject` to queue the conclusion as model-facing context for the parent's next turn. It does not wake an idle main line and does not send a message on the user's behalf.
+**Carrying as context.** Holding Shift while opening the review preselects background context; confirming then uses `agent.inject` to queue the conclusion for the parent's next turn. It does not wake an idle main line and does not send a message on the user's behalf.
 
 **Blank side chats** go through `sessions.create` and therefore have no `parentSession`. Their address omits `parent`, so the carry-back action is absent rather than broken.
 
