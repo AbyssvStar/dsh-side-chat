@@ -50,6 +50,8 @@ const ASSUMPTIONS = [
   ['a tab body is a seat', 'dsh-client-ui-sidebar-right/lib/client.js', 'sidebar.right.pane.tab'],
   ['the composer takes a programmatic draft', 'dsh-client-ui-conversation/lib/client.js', 'requestDraftInitialization'],
   ['an agent can be handed context', 'dsh-agent/lib/types/runtime-types.d.ts', 'inject('],
+  ['Agent creation is observable', 'dsh-agent/lib/types/runtime-types.d.ts', "'agent/created'"],
+  ['a tool guard is monotonic and agent-scoped', 'dsh-tools/lib/types/index.d.ts', 'guard(guard: ToolGuard)'],
   ['a stored log can be opened read-only', 'dsh-session-persistence/lib/types/index.d.ts', 'open('],
   ['assistant prose is a known event', 'dsh-session/lib/types/known-event-types.js', 'assistant/message'],
 ]

@@ -1030,6 +1030,29 @@ test('the side-chat tab keeps the access control outside the embedded conversati
   assert.deepEqual(element.props.children[1].props.session, {})
 })
 
+test('opening a side chat registers consultation before the tab paints', async () => {
+  const { ctx } = await loadPlugin()
+  const controller = new AbortController()
+  const iterator = ctx.resources.open(
+    'dsh-resource://sidechat/session/session-child-9?parent=session-parent',
+    { signal: controller.signal },
+  )
+  await iterator.next()
+
+  const registration = requests.find((request) =>
+    request.url === '/side-chat/mode' && JSON.parse(request.init.body).sessionId === 'session-child-9',
+  )
+  assert.ok(registration, 'the resource must register its child as consultation')
+  assert.equal(registration.init.method, 'POST')
+  assert.equal(registration.init.headers['X-Side-Chat'], '1')
+  assert.deepEqual(JSON.parse(registration.init.body), {
+    sessionId: 'session-child-9',
+    mode: 'consult',
+  })
+  controller.abort()
+  await iterator.next()
+})
+
 test('the resource provider retains the child for the tab lifetime and releases it', async () => {
   const { ctx } = await loadPlugin()
   const controller = new AbortController()

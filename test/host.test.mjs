@@ -325,6 +325,7 @@ test('lastAnswer tolerates junk and finds nothing in an empty log', () => {
 function withModeAgent({ sessionId = 'session-child-1', live = true } = {}) {
   const harness = withWebServer()
   const calls = { guard: 0, dispose: 0, allowed: 0 }
+  const listeners = new Map()
   let guard
   const tools = {
     guard(check) {
@@ -344,13 +345,28 @@ function withModeAgent({ sessionId = 'session-child-1', live = true } = {}) {
       return factory()
     },
   }
-  const agent = live ? { ctx, inject() {} } : undefined
+  let agent = live ? { id: sessionId, ctx, inject() {} } : undefined
   const registry = { get: (id) => (id === sessionId ? agent : undefined) }
   const inner = harness.ctx.get
   harness.ctx.get = (name) => (name === 'agents' ? registry : inner(name))
+  harness.ctx.on = (event, listener) => {
+    listeners.set(event, [...(listeners.get(event) ?? []), listener])
+    return () => {
+      listeners.set(event, (listeners.get(event) ?? []).filter((candidate) => candidate !== listener))
+    }
+  }
   return {
     ...harness,
     calls,
+    get agent() {
+      return agent
+    },
+    setLive(next) {
+      agent = next ? { id: sessionId, ctx, inject() {} } : undefined
+    },
+    emit(event, payload) {
+      for (const listener of listeners.get(event) ?? []) listener(payload)
+    },
     check(name) {
       calls.allowed += 1
       return guard === undefined ? undefined : guard({ name })
@@ -407,6 +423,45 @@ test('the mode route defaults to consultation and can be switched on demand', as
   assert.equal(back.status, 200)
   assert.match(harness.check('write-file'), /consultation mode/)
   assert.equal(harness.check('web-search'), undefined)
+})
+
+test('consultation is enforced before the user ever switches to write mode', async () => {
+  const harness = withModeAgent()
+  const reply = await call(harness, {
+    method: 'POST',
+    url: '/side-chat/mode',
+    path: '/side-chat/mode',
+    headers: { 'x-side-chat': '1' },
+    body: JSON.stringify({ sessionId: 'session-child-1', mode: 'consult' }),
+  })
+
+  assert.equal(reply.status, 200)
+  assert.equal(harness.calls.guard, 1)
+  for (const name of ['bash', 'pwsh', 'write', 'edit', 'str_replace_editor', 'terminal_send', 'mcp__fs__write']) {
+    assert.match(harness.check(name), /consultation mode/, `${name} must be denied`)
+  }
+  for (const name of ['read', 'glob', 'grep', 'web_search', 'web_fetch', 'job_output']) {
+    assert.equal(harness.check(name), undefined, `${name} must remain available`)
+  }
+})
+
+test('a consultation request made before the Agent exists is applied on creation', async () => {
+  const harness = withModeAgent({ live: false })
+  const reply = await call(harness, {
+    method: 'POST',
+    url: '/side-chat/mode',
+    path: '/side-chat/mode',
+    headers: { 'x-side-chat': '1' },
+    body: JSON.stringify({ sessionId: 'session-child-1', mode: 'consult' }),
+  })
+  assert.equal(reply.status, 200)
+  assert.equal(harness.calls.guard, 0, 'nothing to guard until the Agent is live')
+
+  harness.setLive(true)
+  harness.emit('agent/created', { agent: harness.agent })
+
+  assert.equal(harness.calls.guard, 1)
+  assert.match(harness.check('write'), /consultation mode/)
 })
 
 test('the mode route reports the current mode over GET', async () => {
