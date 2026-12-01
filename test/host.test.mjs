@@ -437,10 +437,10 @@ test('consultation is enforced before the user ever switches to write mode', asy
 
   assert.equal(reply.status, 200)
   assert.equal(harness.calls.guard, 1)
-  for (const name of ['bash', 'pwsh', 'write', 'edit', 'str_replace_editor', 'terminal_send', 'mcp__fs__write']) {
+  for (const name of ['bash', 'pwsh', 'write', 'edit', 'str_replace_editor', 'terminal_send', 'mcp__fs__write', 'todo_write', 'working_directory', 'unknown_future_tool', 'mcp__anything__read']) {
     assert.match(harness.check(name), /consultation mode/, `${name} must be denied`)
   }
-  for (const name of ['read', 'glob', 'grep', 'web_search', 'web_fetch', 'job_output']) {
+  for (const name of ['read', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch', 'job_output', 'job_list', 'schedule_list', 'terminal_read', 'session_event_read']) {
     assert.equal(harness.check(name), undefined, `${name} must remain available`)
   }
 })

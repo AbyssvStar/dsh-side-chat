@@ -7,7 +7,7 @@
 - Let the review switch between the generated summary and the original last answer.
 - Support Escape to cancel the review without touching the parent.
 - Add an explicit “carry and continue” action backed by the mounted parent composer submit bridge.
-- Enforce consultation mode before a new side-chat Agent is announced.
+- Enforce consultation mode before a new side-chat Agent is announced, and make it a default-deny allowlist for unknown tools.
 - Add per-side-chat consultation mode, defaulting to read-only and requiring an explicit switch before side-effecting tools run.
 - List recent non-archived side chats in the right-sidebar entry and reopen them without navigating the main window.
 - Offer an explicit second confirmation before replacing an occupied main draft.
