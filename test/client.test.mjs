@@ -688,7 +688,7 @@ test('carry-back puts the summary in the main composer instead of speaking for t
   )
 })
 
-test('a composer that will not take the draft is reported, never routed around', async () => {
+test('an occupied main draft is reported instead of being overwritten', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
   ctx.draftResult = 'preserved'
@@ -697,7 +697,7 @@ test('a composer that will not take the draft is reported, never routed around',
   const childId = await turnTail(ctx).inject('session-parent').run(3)
   handoff = handoffThen('conclusion', '结论')
 
-  await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryNoComposer/)
+  await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryDraftOccupied/)
 
   assert.equal(sink.drafts.length, 1, 'the draft is still offered first')
   // Nothing was sent to the main line: an unavailable composer is not an excuse
