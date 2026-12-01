@@ -391,7 +391,7 @@ async function waitForReview() {
       element.className === 'dsc-dialog dsc-review' &&
       typeof element.children?.[0]?.textContent === 'string' &&
       element.children[0].textContent !== 'action.carryDraftOccupied' &&
-      element.children.length === 6
+      element.children?.some((child) => child.className === 'dsc-dialog-actions')
     )
     if (review !== undefined) return review
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -667,7 +667,7 @@ test('carry-back quotes only the highlighted passage when there is one', async (
   try {
     const pending = turnTail(ctx).inject(childId).run(0)
     const review = await waitForReview()
-    review.children[5].children[2].fire('click', {})
+    review.children[6].children[2].fire('click', {})
     assert.equal(await pending, 'drafted')
     assert.equal(
       sink.drafts[0].options.prompt,
@@ -694,7 +694,7 @@ test('carry-back ignores a selection made outside the side chat', async () => {
   try {
     const pending = turnTail(ctx).inject(childId).run(0)
     const review = await waitForReview()
-    review.children[5].children[2].fire('click', {})
+    review.children[6].children[2].fire('click', {})
     assert.equal(await pending, 'drafted')
     assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\na short summary`)
     assert.doesNotMatch(sink.drafts[0].options.prompt, /unrelated main-line text/)
@@ -715,7 +715,7 @@ test('carry-back summarises the side chat before carrying it', async () => {
   try {
     const pending = turnTail(ctx).inject(childId).run(0)
     const review = await waitForReview()
-    review.children[5].children[2].fire('click', {})
+    review.children[6].children[2].fire('click', {})
     assert.equal(await pending, 'drafted')
     assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\na short summary')
     assert.equal(ctx.calls.prompt.length, 1, 'the side chat is asked for a summary first')
@@ -765,7 +765,7 @@ test('carry-back accepts a summary from a newer turn', async () => {
 
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[5].children[2].fire('click', {})
+  review.children[6].children[2].fire('click', {})
   assert.equal(await pending, 'drafted')
   assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\nfresh summary')
 })
@@ -802,7 +802,7 @@ test('carry-back reviews the summary before putting it in the main composer', as
   handoff = handoffThen('old answer', 'new conclusion')
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[5].children[2].fire('click', {})
+  review.children[6].children[2].fire('click', {})
   assert.equal(await pending, 'drafted')
   assert.equal(sink.drafts.length, 1)
   assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\nnew conclusion`)
@@ -817,7 +817,7 @@ test('carry-back can cancel a review without touching the main line', async () =
   handoff = handoffThen('old answer', 'new conclusion')
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[5].children[0].fire('click', {})
+  review.children[6].children[0].fire('click', {})
   assert.equal(await pending, 'cancelled')
   assert.equal(sink.drafts.length, 0)
 })
@@ -844,12 +844,29 @@ test('carry-back writes the edited review text', async () => {
   handoff = handoffThen('old answer', 'new conclusion')
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[3].value = 'edited conclusion'
-  review.children[5].children[2].fire('click', {})
+  review.children[4].value = 'edited conclusion'
+  review.children[6].children[2].fire('click', {})
   assert.equal(await pending, 'drafted')
   assert.equal(sink.drafts[0].options.prompt, 'edited conclusion')
 })
 
+
+test('the review can switch from the summary to the original answer', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  const sources = review.children[2]
+  assert.equal(sources.children.length, 2)
+  sources.children[1].fire('click', {})
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\nold answer`)
+  assert.equal(review.children[3].textContent, 'review.original')
+})
 
 test('an occupied main draft can be kept or explicitly replaced', async () => {
   const { ctx } = await loadPlugin()
@@ -861,7 +878,7 @@ test('an occupied main draft can be kept or explicitly replaced', async () => {
 
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[5].children[2].fire('click', {})
+  review.children[6].children[2].fire('click', {})
   const confirmation = await waitForReplacementConfirmation()
   confirmation.children[2].children[0].fire('click', {})
 
@@ -890,7 +907,7 @@ test('an occupied main draft is replaced only after explicit confirmation', asyn
   }
   const pending = turnTail(ctx).inject(childId).run(0)
   const review = await waitForReview()
-  review.children[5].children[2].fire('click', {})
+  review.children[6].children[2].fire('click', {})
   const confirmation = await waitForReplacementConfirmation()
   confirmation.children[2].children[1].fire('click', {})
 
@@ -940,7 +957,7 @@ test('shift carry-back opens the review with background context preferred', asyn
 
   const pending = turnTail(ctx).inject(childId).run(0, { inject: true })
   const review = await waitForReview()
-  const contextButton = review.children[5].children[1]
+  const contextButton = review.children[6].children[1]
   assert.match(contextButton.className, /dsc-review-context-preferred/)
   contextButton.fire('click', {})
   const result = await pending
@@ -977,7 +994,7 @@ test('a cold main line makes context carry fail instead of waking it', async () 
 
   const pending = turnTail(ctx).inject(childId).run(0, { inject: true })
   const review = await waitForReview()
-  review.children[5].children[1].fire('click', {})
+  review.children[6].children[1].fire('click', {})
   await assert.rejects(pending, /not live/)
 
   assert.equal(sink.drafts.length, 0, 'shift means context, not a silent change of carrier')
@@ -1167,7 +1184,7 @@ test('a composer bound to an older generation is reported, not spoken over', asy
   try {
     const pending = turnTail(ctx).inject(childId).run(0)
     const review = await waitForReview()
-    review.children[5].children[2].fire('click', {})
+    review.children[6].children[2].fire('click', {})
     await assert.rejects(pending, /action.carryNoComposer/)
     assert.deepEqual(
       ctx.calls.prompt.filter((call) => call.target === 'session-parent'),

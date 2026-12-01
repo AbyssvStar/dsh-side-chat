@@ -22,7 +22,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 ### Carrying back
 
-- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you choose the parent draft or background context. Whether it is sent is up to you.
+- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft or background context. Whether it is sent is up to you.
 - **Carry only a side-chat selection.** Select text in the side chat before pressing `↩` and that passage is carried instead of a summary. A selection elsewhere on the page is ignored.
 - **Never speaks for you.** A carry writes a draft. An existing main-line draft is left untouched unless you explicitly confirm its replacement. If the composer cannot take it (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while opening the review preselects background context; nothing is written until you confirm.
 
