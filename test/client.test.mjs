@@ -611,7 +611,10 @@ test('carry-back quotes only the highlighted passage when there is one', async (
 
   const childId = await turnTail(ctx).inject('session-parent').run(5)
   handoff = { status: 200, body: { ok: true, text: 'a long answer\nwith several lines', turn: 0 } }
-  globalThis.getSelection = () => ({ toString: () => '  with several lines  ' })
+  globalThis.getSelection = () => ({
+    toString: () => '  with several lines  ',
+    anchorNode: { nodeType: 1, closest: () => ({}) },
+  })
 
   try {
     const result = await turnTail(ctx).inject(childId).run(0)
@@ -621,6 +624,28 @@ test('carry-back quotes only the highlighted passage when there is one', async (
       '侧聊里引用的内容：\n\nwith several lines',
     )
     assert.doesNotMatch(sink.drafts[0].options.prompt, /a long answer/)
+  } finally {
+    delete globalThis.getSelection
+  }
+})
+
+test('carry-back ignores a selection made outside the side chat', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(5)
+  handoff = handoffThen('the whole answer', 'a short summary')
+  globalThis.getSelection = () => ({
+    toString: () => 'unrelated main-line text',
+    anchorNode: { nodeType: 1, closest: () => null },
+  })
+
+  try {
+    const result = await turnTail(ctx).inject(childId).run(0)
+    assert.equal(result, 'drafted')
+    assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\na short summary')
+    assert.doesNotMatch(sink.drafts[0].options.prompt, /unrelated main-line text/)
   } finally {
     delete globalThis.getSelection
   }
