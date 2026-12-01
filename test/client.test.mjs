@@ -193,6 +193,7 @@ function createContext() {
     services: {},
     bindings: {},
     summaries: {},
+    archivedSessionIds: [],
     draftResult: 'applied',
     mountedSession: undefined,
     openTabs: [],
@@ -251,6 +252,11 @@ function createContext() {
     uiWorkspace: {
       async archiveSession(sessionId, options) {
         calls.archive.push({ sessionId, options })
+      },
+    },
+    workspaces: {
+      list: {
+        getSnapshot: () => ({ archivedSessionIds: state.archivedSessionIds }),
       },
     },
     slots: {
@@ -607,10 +613,11 @@ test('the sidebar guide offers a branch and a blank side chat', async () => {
 test('the guide lists only reopenable children of the current main line', async () => {
   const { ctx: state } = await loadPlugin()
   const guide = state.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
-  state.summaries['session-child-1'] = { displayTitle: '侧聊 · 第一项', parentSessionId: 'session-parent', running: false }
-  state.summaries['session-child-2'] = { displayTitle: '已归档', parentSessionId: 'session-parent', archived: true, running: false }
-  state.summaries['session-child-3'] = { displayTitle: '另一个主线', parentSessionId: 'session-other', running: false }
-  state.summaries['session-child-4'] = { displayTitle: '子代理', parentSessionId: 'session-parent', origin: 'subagent', running: false }
+  state.summaries['session-child-1'] = { displayTitle: '侧聊 · 第一项', parentId: 'session-parent', running: false }
+  state.summaries['session-child-2'] = { displayTitle: '已归档', parentId: 'session-parent', running: false }
+  state.summaries['session-child-3'] = { displayTitle: '另一个主线', parentId: 'session-other', running: false }
+  state.summaries['session-child-4'] = { displayTitle: '子代理', parentId: 'session-parent', origin: 'subagent', running: false }
+  state.archivedSessionIds = ['session-child-2']
   const injected = guide.definition.inject('session-parent')
   assert.deepEqual(injected.history.map((item) => item.sessionId), ['session-child-1'])
   injected.openHistory(injected.history[0])
@@ -1004,6 +1011,22 @@ test('a cold main line makes context carry fail instead of waking it', async () 
   )
 })
 
+test('the tab title follows the catalog display title and running state', async () => {
+  const { ctx } = await loadPlugin()
+  const title = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.pane.title')
+    ?? ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab.title')
+  ctx.summaries['session-child-7'] = {
+    displayTitle: '侧聊 · 实时标题',
+    running: true,
+  }
+  const element = title.component({
+    ...title.definition.inject(),
+    useTabInfo: () => ({ tab: { title: 'Side chat', navigation: { address: 'dsh-resource://sidechat/session/session-child-7' } } }),
+  })
+  assert.match(element.props.className, /dsc-title-running/)
+  assert.equal(element.props.children[1].props.children, '侧聊 · 实时标题')
+})
+
 test('the side-chat tab exposes a consultation control for the selected child only', async () => {
   const { ctx } = await loadPlugin()
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1175,16 +1198,16 @@ test('a second close replaces the question instead of stacking one on top', asyn
 test('a fork this browser never opened still offers carry-back', async () => {
   const { ctx } = await loadPlugin()
   // No stored origin: the sideless path is a fork the built-in Branch command made.
-  ctx.summaries['session-child-9'] = { parentSessionId: 'session-parent', running: false }
+  ctx.summaries['session-child-9'] = { parentId: 'session-parent', running: false }
 
-  assert.equal(turnTail(ctx).inject('session-child-9').mode, 'carry')
+  assert.equal(turnTail(ctx).inject('session-child-9').mode, 'carry', 'the shipped parentId shape must survive a reload')
   assert.equal(turnTail(ctx).inject('session-top').mode, 'open', 'a top-level line opens a side chat')
 })
 
 test('a subagent child does not offer carry-back', async () => {
   const { ctx } = await loadPlugin()
   ctx.summaries['session-child-9'] = {
-    parentSessionId: 'session-parent',
+    parentId: 'session-parent',
     origin: 'subagent',
     running: false,
   }

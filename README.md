@@ -108,7 +108,7 @@ None of this is authentication — the GUI's own login is the only credential on
 - **The summary is a real model call.** A carry costs one extra call and one extra message, and the side chat reads as running while it happens. If it does not finish within two minutes the carry fails explicitly rather than carrying a stale answer.
 - **Consultation is the default.** A side chat starts read-only; file changes, shells, terminals, and other side-effecting tool families are denied until you explicitly allow writes for that session. The grant is per side chat and is not persisted across a harness restart.
 - **The host routes are optional.** Without a webserver (headless, tui) the panel still works and carry-back degrades to copy and paste.
-- **Parentage is stored per browser.** The child-to-parent map lives in `localStorage` under `dsh.side-chat.v1`. After clearing storage or switching browsers, a fork is still recognisable through the catalog's `parentSessionId`, so carry-back keeps working.
+- **Parentage is stored per browser.** The child-to-parent map lives in `localStorage` under `dsh.side-chat.v1`. After clearing storage or switching browsers, a fork is still recognisable through the catalog's `parentId`, so carry-back keeps working.
 - **The selection button is a document-level element.** A text selection is a browser fact rather than a session one, so the button is not a session-scoped seat; it hides itself when the selection sits inside one of its own panels.
 
 ## Compatibility
