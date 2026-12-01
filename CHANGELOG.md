@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Add an editable carry-back review before changing the main line.
 - Let the review choose a main draft or background context; Shift preselects context.
