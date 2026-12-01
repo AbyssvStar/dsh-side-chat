@@ -1113,6 +1113,7 @@ test('opening a side chat registers consultation before the tab paints', async (
     sessionId: 'session-child-9',
     mode: 'consult',
   })
+  assert.equal(ctx.calls.retain.length, 1, 'the tab is retained only after the policy request settles')
   controller.abort()
   await iterator.next()
 })
