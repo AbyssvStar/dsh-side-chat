@@ -384,14 +384,31 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   assert.equal(title.definition.inject().sessions, state.ctx.sessions)
 })
 
-/** Wait until a document-level review card appears. */
+/** Wait until the editable review card appears. */
 async function waitForReview() {
   for (let attempt = 0; attempt < 400; attempt += 1) {
-    const review = globalThis.document.body.children.find((element) => element.className === 'dsc-dialog dsc-review')
+    const review = globalThis.document.body.children.find((element) =>
+      element.className === 'dsc-dialog dsc-review' &&
+      typeof element.children?.[0]?.textContent === 'string' &&
+      element.children[0].textContent !== 'action.carryDraftOccupied' &&
+      element.children.length === 6
+    )
     if (review !== undefined) return review
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   throw new Error('review card did not appear')
+}
+
+/** Wait until the second confirmation for replacing an occupied draft appears. */
+async function waitForReplacementConfirmation() {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const review = globalThis.document.body.children.find((element) =>
+      element.className === 'dsc-dialog dsc-review' && element.children?.[0]?.textContent === 'action.carryDraftOccupied'
+    )
+    if (review !== undefined) return review
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('replacement confirmation did not appear')
 }
 
 /** Let the queued selection scan run. */
@@ -820,26 +837,54 @@ test('carry-back writes the edited review text', async () => {
 })
 
 
-test('an occupied main draft is reported instead of being overwritten', async () => {
+test('an occupied main draft can be kept or explicitly replaced', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
   ctx.draftResult = 'preserved'
   ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
-
   const childId = await turnTail(ctx).inject('session-parent').run(3)
   handoff = handoffThen('conclusion', '结论')
 
   const pending = turnTail(ctx).inject(childId).run(0)
-  await settle()
   const review = await waitForReview()
   review.children[5].children[2].fire('click', {})
-  await assert.rejects(pending, /action.carryDraftOccupied/)
+  const confirmation = await waitForReplacementConfirmation()
+  confirmation.children[2].children[0].fire('click', {})
 
-  assert.equal(sink.drafts.length, 1, 'the draft is still offered first')
-  assert.deepEqual(
-    ctx.calls.prompt.filter((call) => call.target === 'session-parent'),
-    [],
-  )
+  assert.equal(await pending, 'cancelled')
+  assert.equal(sink.drafts.length, 1, 'only the initial draft attempt happened')
+  assert.equal(sink.drafts[0].options.clearPreviousDraft, false)
+})
+
+test('an occupied main draft is replaced only after explicit confirmation', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('conclusion', '结论')
+
+  const original = ctx.services.conversation?.input
+  let calls = 0
+  ctx.services.conversation = {
+    input: {
+      requestDraftInitialization(binding, options) {
+        calls += 1
+        sink.drafts.push({ binding, options })
+        return calls === 1 ? 'preserved' : 'applied'
+      },
+    },
+  }
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[5].children[2].fire('click', {})
+  const confirmation = await waitForReplacementConfirmation()
+  confirmation.children[2].children[1].fire('click', {})
+
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts.length, 2)
+  assert.equal(sink.drafts[0].options.clearPreviousDraft, false)
+  assert.equal(sink.drafts[1].options.clearPreviousDraft, true)
+  ctx.services.conversation = original
 })
 
 test('carry-back reports an empty side chat instead of drafting nothing', async () => {
