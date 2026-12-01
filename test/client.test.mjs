@@ -140,7 +140,7 @@ async function loadPlugin() {
   const react = {
     useState: (value) => [value, () => {}],
     useCallback: (fn) => fn,
-    useEffect: () => {},
+    useEffect: (effect) => { return effect() },
     useSyncExternalStore: (_subscribe, read) => read(),
     createElement: () => null,
   }
@@ -373,6 +373,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   const definitions = state.slots.map((slot) => slot.definition.name)
   assert.deepEqual(definitions.sort(), [
     'conversation.chat.turnTail',
+    'conversation.composer.dock',
     'sidebar.right.pane.tab',
     'sidebar.right.pane.tab.title',
     'sidebar.right.tab.guide.entry',
@@ -1025,6 +1026,46 @@ test('the tab title follows the catalog display title and running state', async 
   })
   assert.match(element.props.className, /dsc-title-running/)
   assert.equal(element.props.children[1].props.children, '侧聊 · 实时标题')
+})
+
+test('carry and continue uses the parent composer submit bridge', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  let submitted = 0
+  const bridge = ctx.slots.find((slot) => slot.definition.name === 'conversation.composer.dock')
+  bridge.component({
+    sessionId: 'session-parent',
+    inputActions: { submit() { submitted += 1 } },
+  })
+  assert.equal(submitted, 0, 'registering the bridge must not submit anything')
+  assert.equal(bridge.component({ sessionId: 'session-other', inputActions: {} }), null)
+  assert.equal(submitted, 0, 'a different session\'s bridge stays separate')
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'continue with this')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[3].fire('click', {})
+
+  assert.equal(await pending, 'continued')
+  assert.equal(sink.drafts.length, 1)
+  assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\ncontinue with this')
+  assert.equal(submitted, 1, 'the stock composer submit must run exactly once')
+})
+
+test('carry and continue fails before drafting when no composer is mounted', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'do not leave a surprise draft')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[3].fire('click', {})
+
+  await assert.rejects(pending, /carryNoComposer/)
+  assert.equal(sink.drafts.length, 0, 'a failed continuation must not write a draft')
 })
 
 test('the side-chat tab exposes a consultation control for the selected child only', async () => {

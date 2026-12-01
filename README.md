@@ -22,9 +22,9 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 ### Carrying back
 
-- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft or background context. Whether it is sent is up to you.
+- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft, background context, or an explicit “carry and continue”. The first two do not wake the main line; only the last submits a turn through the mounted parent input machine.
 - **Carry only a side-chat selection.** Select text in the side chat before pressing `↩` and that passage is carried instead of a summary. A selection elsewhere on the page is ignored.
-- **Never speaks for you.** A carry writes a draft. An existing main-line draft is left untouched unless you explicitly confirm its replacement. If the composer cannot take it (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while opening the review preselects background context; nothing is written until you confirm.
+- **Never speaks for you.** By default a carry writes a draft. An existing main-line draft is left untouched unless you explicitly confirm its replacement. “Carry and continue” is the only path that submits a parent turn; if the parent input machine is not mounted it fails before writing a draft, so no unsent residue is left behind. If the composer cannot take a draft (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while opening the review preselects background context; nothing is written until you confirm.
 
 ### Entries
 
@@ -88,6 +88,8 @@ The host scans the child's log read-only through `sessionPersistence` and return
 
 **Carrying as context.** Holding Shift while opening the review preselects background context; confirming then uses `agent.inject` to queue the conclusion for the parent's next turn. It does not wake an idle main line and does not send a message on the user's behalf.
 
+**Carry and continue.** The explicit “carry and continue” action writes the parent draft and then calls the mounted parent’s public `InputActions.submit()`, so DSH keeps ownership of command, attachment, and submission semantics. Without a mounted parent input machine the action fails before writing a draft.
+
 **Blank side chats** go through `sessions.create` and therefore have no `parentSession`. Their address omits `parent`, so the carry-back action is absent rather than broken.
 
 ## Access control
@@ -113,7 +115,7 @@ None of this is authentication — the GUI's own login is the only credential on
 
 ## Compatibility
 
-The plugin relies on seams that are not a public API: `ctx.get('agents')`, `ctx.get('sessionPersistence')`, `ctx.get('webServer')`, the client seats `conversation.chat.turnTail`, `sidebar.right.pane.tab` and its `.title`, `sidebar.right.tab.guide.entry`, and `requestDraftInitialization`. A DSH upgrade may move any of them.
+The plugin relies on seams that are not a public API: `ctx.get('agents')`, `ctx.get('sessionPersistence')`, `ctx.get('webServer')`, the client seats `conversation.chat.turnTail`, `conversation.composer.dock`, `sidebar.right.pane.tab` and its `.title`, `sidebar.right.tab.guide.entry`, `requestDraftInitialization`, and `InputActions.submit`. A DSH upgrade may move any of them.
 
 ```sh
 npm run check    # same as: node scripts/check-dsh-compat.mjs <dsh-root>

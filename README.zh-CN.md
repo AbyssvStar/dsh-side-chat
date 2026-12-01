@@ -22,9 +22,9 @@
 
 ### 带回主线
 
-- **先总结，预览，再带回。** 在侧聊里点 `↩`，先由侧聊把这次对话归纳成一段结论（这次归纳会作为一轮对话出现在侧聊里，过程可见）。随后出现可编辑的预览；可在侧聊总结与最后回答原文之间切换，再选择放进主线草稿或作为背景上下文。是否发送由你决定。
+- **先总结，预览，再带回。** 在侧聊里点 `↩`，先由侧聊把这次对话归纳成一段结论（这次归纳会作为一轮对话出现在侧聊里，过程可见）。随后出现可编辑的预览；可在侧聊总结与最后回答原文之间切换，再选择放进主线草稿、作为背景上下文，或显式“带回并继续”。前两种不会唤醒主线；只有最后一种会经由当前主线的输入机提交一轮。
 - **只带回侧聊内选中的部分。** 先在侧聊里选中文字再点 `↩`，带回的只有选中片段，跳过归纳；页面其他位置的选区不会被误当成侧聊结论。
-- **不代替你发言。** 带回只写草稿。主线已有草稿时默认不覆盖，并提供二次确认的“替换现有草稿”。输入框暂时接不了草稿时（会话已切走、页面刚重载）会直接报错，不会退化成替你发一条消息。按住 Shift 打开预览时默认选中背景上下文；确认之前不会写入任何内容。
+- **不代替你发言。** 默认带回只写草稿。主线已有草稿时默认不覆盖，并提供二次确认的“替换现有草稿”。选择“带回并继续”时会明确提交当前主线的一轮；如果主线的输入机没有挂载，则在写草稿前失败，不会留下没发送的残留内容。输入框暂时接不了草稿时（会话已切走、页面刚重载）同样直接报错。按住 Shift 打开预览时默认选中背景上下文；确认之前不会写入任何内容。
 
 ### 入口
 
@@ -88,6 +88,8 @@ GET /side-chat/handoff?child=<sessionId>&parent=<parentSessionId>
 
 **作为背景带回。** 按住 Shift 打开带回预览时默认选中背景上下文；确认后通过 `agent.inject` 把结论作为模型可见的背景上下文排入主线下一轮。它不会唤醒空闲主线，也不会代替你发送消息。
 
+**带回并继续。** 预览里的“带回并继续”先写入主线草稿，再调用当前主线的公开 `InputActions.submit()`，因此仍走 DSH 自己的提交、命令和附件管线。没有挂载的主线输入机时，这一步在写草稿前失败。
+
 **空白侧聊** 走 `sessions.create`，不产生 `parentSession`，因此地址中省略 `parent`，带回动作自然不出现。
 
 ## 访问控制
@@ -113,7 +115,7 @@ GET /side-chat/handoff?child=<sessionId>&parent=<parentSessionId>
 
 ## 兼容性
 
-插件依赖若干尚未视为公开 API 的接缝：`ctx.get('agents')`、`ctx.get('sessionPersistence')`、`ctx.get('webServer')`，以及客户端座位 `conversation.chat.turnTail`、`sidebar.right.pane.tab` 及其 `.title`、`sidebar.right.tab.guide.entry` 与 `requestDraftInitialization`。DSH 升级可能移动其中任意一个。
+插件依赖若干尚未视为公开 API 的接缝：`ctx.get('agents')`、`ctx.get('sessionPersistence')`、`ctx.get('webServer')`，以及客户端座位 `conversation.chat.turnTail`、`conversation.composer.dock`、`sidebar.right.pane.tab` 及其 `.title`、`sidebar.right.tab.guide.entry`、`requestDraftInitialization` 与 `InputActions.submit`。DSH 升级可能移动其中任意一个。
 
 ```sh
 npm run check    # 等价于 node scripts/check-dsh-compat.mjs <dsh 根目录>
