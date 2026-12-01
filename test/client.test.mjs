@@ -358,6 +358,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
 
   assert.equal(state.resources.protocol, 'sidechat')
   assert.equal(state.tab.kind, 'sidechat')
+  assert.equal(state.tab.priority, 'extension', 'third-party tab types use the extension band')
   assert.deepEqual(state.tab.patterns, ['dsh-resource://sidechat/session/**'])
   assert.equal(state.dictionaries.namespace, 'sideChat')
   assert.ok(inject.includes('sidebarRight'))
@@ -718,6 +719,17 @@ test('carry-back accepts a summary from a newer turn', async () => {
   const result = await turnTail(ctx).inject(childId).run(0)
   assert.equal(result, 'drafted')
   assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\nfresh summary')
+})
+
+test('a side chat with a null fork point survives a reload', async () => {
+  const first = await loadPlugin()
+  first.storage.set('dsh.side-chat.v1', JSON.stringify({
+    'session-child-1': { parentSessionId: 'session-parent', atSeq: null },
+  }))
+
+  seedStorage = { 'dsh.side-chat.v1': first.storage.get('dsh.side-chat.v1') }
+  const reloaded = await loadPlugin()
+  assert.equal(turnTail(reloaded.ctx).inject('session-child-1').mode, 'carry')
 })
 
 test('a side chat offers carry-back from its own turns, across a reload', async () => {
