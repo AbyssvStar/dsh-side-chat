@@ -458,6 +458,28 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       throw new Error('browser harness: guide forked the wrong session')
     }
 
+    mount('guide-compare-root', React.createElement(guide.component, {
+      t: (key) => key,
+      entryId: 'comparison',
+      title: 'compare',
+      description: 'two panes',
+      openNew: injected.openNew,
+      openBlank: injected.openBlank,
+      openCompare: injected.openCompare,
+    }))
+    const compare = await waitFor(
+      () => document.querySelector('#guide-compare-root .dsc-guide-entry'),
+      'comparison guide entry',
+    )
+    if (compare.dataset.sidebarRightGuideEntry !== 'sidechat-compare') {
+      throw new Error('browser harness: comparison kept the branch marker')
+    }
+    compare.click()
+    await waitFor(
+      () => calls.openResource.some((call) => call.options?.preferNewPane === true),
+      'comparison placement',
+    )
+
     mount('guide-blank-root', React.createElement(guide.component, {
       t: (key) => key,
       entryId: 'blank',
@@ -473,7 +495,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       'recent side chat',
     )
     historyItem.click()
-    await waitFor(() => calls.openResource.length === 2, 'reopen recent side chat')
+    await waitFor(() => calls.openResource.length === 3, 'reopen recent side chat')
     if (!calls.openResource.at(-1).address.includes('session-child-browser')) {
       throw new Error('browser harness: recent side chat opened the wrong resource')
     }
@@ -543,6 +565,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     }
     return {
       fork: calls.fork.length,
+      compare: calls.openResource.some((call) => call.options?.preferNewPane === true),
       create: calls.create.length,
       openResource: calls.openResource.length,
       focus: calls.focus,

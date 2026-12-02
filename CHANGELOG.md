@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a real headless Chrome smoke harness for consultation, forking, carry review, and carry-and-continue.
+- Add a compare-side-by-side guide entry that opens a second fork in the other right-sidebar pane when space allows.
 
 ## 0.2.0
 

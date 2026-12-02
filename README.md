@@ -28,8 +28,9 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 ### Entries
 
-- **From the split.** The empty right column lists every tab type as an entry capsule. Side chat contributes two:
+- **From the split.** The empty right column lists every tab type as an entry capsule. Side chat contributes three:
   - **Side chat · follow the main line** forks the latest finished turn;
+  - **Side chat · compare side by side** forks that same turn again and prefers the other pane. It falls back to the current pane when the sidebar has no room, and both side chats remain independent;
   - **Side chat · blank** starts a session that carries no context, for questions unrelated to the current task. A blank side chat has no origin, so it offers no carry-back action.
 - **Quoting the other way.** Selecting text anywhere on the page — a main-line answer, a tool result — reveals a `↬` button that writes the passage into the open side chat's composer, or opens a new side chat first when none is open.
 
@@ -67,6 +68,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | --- | --- | --- |
 | Below a finished turn | `◫` | Forks at that turn and opens the side chat |
 | Empty right column | “Side chat · follow the main line” | Forks the latest finished turn |
+| Empty right column | “Side chat · compare side by side” | Forks the same turn into the second pane |
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |

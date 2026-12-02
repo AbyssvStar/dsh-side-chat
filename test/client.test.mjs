@@ -591,7 +591,7 @@ test('the sidebar guide offers a branch and a blank side chat', async () => {
 
   assert.deepEqual(
     ctx.tab.guide.map((entry) => entry.id),
-    ['branch', 'blank'],
+    ['branch', 'comparison', 'blank'],
   )
 
   const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
@@ -611,6 +611,28 @@ test('the sidebar guide offers a branch and a blank side chat', async () => {
   assert.match(ctx.calls.rename.at(-1).title, /^chat.prefix\d{2}-\d{2} \d{2}:\d{2}$/)
 })
 
+test('the guide can fork the same turn into a second pane', async () => {
+  const { ctx } = await loadPlugin()
+  const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
+  const injected = guide.definition.inject('session-parent')
+
+  const childId = await injected.openCompare(42)
+  await settle()
+
+  assert.deepEqual(ctx.calls.fork, [
+    { sessionId: 'session-parent', atSeq: 42, increaseTitle: false },
+  ])
+  assert.equal(
+    ctx.calls.openResource.at(-1).address,
+    `dsh-resource://sidechat/session/${encodeURIComponent(childId)}?parent=session-parent&at=42`,
+  )
+  assert.deepEqual(
+    ctx.calls.openResource.at(-1).options,
+    { preferNewPane: true },
+    'comparison asks the sidebar to split when its own width and pane budget allow it',
+  )
+})
+
 test('the guide lists only reopenable children of the current main line', async () => {
   const { ctx: state } = await loadPlugin()
   const guide = state.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
@@ -626,15 +648,17 @@ test('the guide lists only reopenable children of the current main line', async 
 })
 
 
-test('the guide capsule tells a branch from a blank chat', async () => {
+test('the guide capsule tells its three questions apart', async () => {
   const { ctx } = await loadPlugin()
   const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
   const { component } = guide
 
   const branch = component({ t: (key) => key, entryId: 'branch', title: 'branch', description: 'follow' })
+  const compare = component({ t: (key) => key, entryId: 'comparison', title: 'compare', description: 'two panes' })
   const blank = component({ t: (key) => key, entryId: 'blank', title: 'blank', description: 'nothing' })
 
   assert.equal(branch.props['data-sidebar-right-guide-entry'], 'sidechat')
+  assert.equal(compare.props['data-sidebar-right-guide-entry'], 'sidechat-compare')
   assert.equal(blank.props['data-sidebar-right-guide-entry'], 'sidechat-blank')
 })
 
