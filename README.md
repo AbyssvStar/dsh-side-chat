@@ -20,6 +20,11 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals. Side chats start in read-only consultation; use the control in the side-chat tab to allow writes for that session.
 - **Visible activity.** While a side chat keeps running in the background, its tab title pulses, so you do not have to switch to it to find out.
 
+### Comparing side by side
+
+- **One question, two turns.** Once a second side chat is open from the same turn, either tab offers “Ask both”: write the question once, and each side chat runs its own turn while the main line stays untouched. Both still carry back independently, so you can pick the better answer.
+- **Partial failure is named.** If only one side chat accepts the turn, the plugin says which recipient failed instead of showing the pair as complete.
+
 ### Carrying back
 
 - **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft, background context, or an explicit “carry and continue”. The first two do not wake the main line; only the last submits a turn through the mounted parent input machine.
@@ -71,6 +76,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Empty right column | “Side chat · follow the main line” | Forks the latest finished turn |
 | Empty right column | “Side chat · compare side by side” | Forks the same turn into the second pane |
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |
+| Inside either tab of a comparison pair | “Ask both” | Sends one question to both side chats as one turn each |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |
 | After closing a side-chat tab | Card: archive / keep | Archives the session or leaves it in place |

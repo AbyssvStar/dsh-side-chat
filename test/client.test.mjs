@@ -1109,6 +1109,85 @@ test('carry and continue fails before drafting when no composer is mounted', asy
   assert.equal(sink.drafts.length, 0, 'a failed continuation must not write a draft')
 })
 
+test('a comparison pair sends one question to both side chats', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  assert.equal(injected.parallelWith(first), second)
+  assert.equal(injected.parallelWith(second), first)
+  await injected.sendParallel(first, 'which design is smaller?')
+
+  assert.deepEqual(
+    ctx.calls.prompt.map((call) => call.target),
+    [first, second],
+    'both side chats receive exactly one turn',
+  )
+  assert.deepEqual(
+    ctx.calls.prompt.map((call) => call.content),
+    [
+      [{ type: 'text', text: 'which design is smaller?' }],
+      [{ type: 'text', text: 'which design is smaller?' }],
+    ],
+  )
+  assert.deepEqual(ctx.calls.prompt.map((call) => call.mode), ['queue', 'queue'])
+})
+
+test('a partially delivered parallel question names the side chat that failed', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+
+  const original = ctx.ctx.sessions.using
+  ctx.ctx.sessions.using = async (target, options, operation) => {
+    if (target !== second) return original(target, options, operation)
+    return operation({
+      binding: {
+        session: {
+          async prompt() {
+            return { ok: false, error: { code: 'busy', message: 'already running' } }
+          },
+        },
+      },
+    })
+  }
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  try {
+    await assert.rejects(
+      tabSlot.definition.inject().sendParallel(first, 'question'),
+      (error) => error.message.includes('parallel.partial') && error.message.includes(second),
+    )
+    assert.equal(ctx.calls.prompt.filter((call) => call.target === first).length, 1)
+  } finally {
+    ctx.ctx.sessions.using = original
+  }
+})
+
+test('a lone side chat does not advertise a comparison control', async () => {
+  const { ctx } = await loadPlugin()
+  const childId = await turnTail(ctx).inject('session-parent').run(4)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=session-parent&at=4` } },
+  ]
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  assert.equal(tabSlot.definition.inject().parallelWith(childId), '')
+})
+
 test('the side-chat tab exposes a consultation control for the selected child only', async () => {
   const { ctx } = await loadPlugin()
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1118,8 +1197,9 @@ test('the side-chat tab exposes a consultation control for the selected child on
     SessionProvider: () => null,
     renderSlot: () => null,
   })
-  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
-  assert.equal(element.props.children[0].props.sessionId, 'session-child-1')
+  assert.equal(element.props.children[0].props.className, 'dsc-tab-toolbar')
+  assert.equal(element.props.children[0].props.children[0].type.name, 'SideChatModeControl')
+  assert.equal(element.props.children[0].props.children[0].props.sessionId, 'session-child-1')
 })
 
 test('the side-chat tab keeps the access control outside the embedded conversation', async () => {
@@ -1131,7 +1211,8 @@ test('the side-chat tab keeps the access control outside the embedded conversati
     SessionProvider: () => null,
     renderSlot: () => null,
   })
-  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
+  assert.equal(element.props.children[0].props.className, 'dsc-tab-toolbar')
+  assert.equal(element.props.children[0].props.children[0].type.name, 'SideChatModeControl')
   assert.deepEqual(element.props.children[1].props.session, {})
 })
 

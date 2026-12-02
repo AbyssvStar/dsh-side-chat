@@ -28,9 +28,10 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     submits: 0,
   }
   let childSessionId = ''
+  let forkCount = 0
   let closeHandler
   const slots = []
-  const sidebarTabs = [
+  const staticSidebarTabs = [
     {
       id: 'tab-child',
       kind: 'sidechat',
@@ -46,17 +47,9 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       },
     },
   ]
+  let sidebarTabs = staticSidebarTabs
   const summaries = {
     'session-main': { displayTitle: 'Main', running: false, cwd: 'D:/work' },
-  }
-  const session = {
-    async prompt(content, mode) {
-      calls.prompt.push({ content, mode })
-      return { ok: true, value: { accepted: true } }
-    },
-    async rename(title) {
-      return { ok: true, value: { title, seq: 1 } }
-    },
   }
   const ctx = {
     effect(factory) {
@@ -131,9 +124,10 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       },
       async fork(options) {
         calls.fork.push(options)
-        childSessionId = 'session-child-browser'
+        forkCount += 1
+        childSessionId = forkCount === 1 ? 'session-child-browser' : `session-child-browser-${forkCount}`
         summaries[childSessionId] = {
-          displayTitle: '侧聊 · browser',
+          displayTitle: forkCount === 1 ? '侧聊 · browser' : `侧聊 · browser ${forkCount}`,
           parentId: 'session-main',
           running: false,
         }
@@ -156,7 +150,17 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       },
       async using(target, _options, operation) {
         return operation({
-          binding: { session },
+          binding: {
+            session: {
+              async prompt(content, mode) {
+                calls.prompt.push({ target, content, mode })
+                return { ok: true, value: { accepted: true } }
+              },
+              async rename(title) {
+                return { ok: true, value: { title, seq: 1 } }
+              },
+            },
+          },
         })
       },
     },
@@ -594,6 +598,94 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       focus: calls.focus,
       archive: calls.archive,
       drafts: calls.drafts.length,
+    }
+  }
+  window.__runSideChatParallelE2E = async () => {
+    await fetch('/__test/reset', { method: 'POST' })
+    forkCount = 0
+    childSessionId = ''
+    calls.fork.length = 0
+    calls.openResource.length = 0
+    calls.prompt.length = 0
+
+    const guide = byName('sidebar.right.tab.guide.entry')
+    const guideInjected = guide.definition.inject('session-main')
+    const first = await guideInjected.openNew()
+    const second = await guideInjected.openCompare()
+    if (first === second) throw new Error('browser harness: comparison reused the first side chat')
+
+    sidebarTabs = [
+      {
+        id: 'parallel-first',
+        kind: 'sidechat',
+        navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-main` },
+      },
+      {
+        id: 'parallel-second',
+        kind: 'sidechat',
+        navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-main` },
+      },
+    ]
+
+    const tab = byName('sidebar.right.pane.tab')
+    const tabInjected = tab.definition.inject()
+    mount('parallel-root', React.createElement(tab.component, {
+      useResource: () => ({
+        value: {
+          childSessionId: first,
+          reference: { sessionId: first },
+        },
+      }),
+      useTabInfo: () => ({
+        tab: { contentId: `dsh-resource://sidechat/session/${first}?parent=session-main` },
+      }),
+      SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
+      renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      ...tabInjected,
+    }))
+
+    const trigger = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-parallel-control'),
+      'parallel send control',
+    )
+    if (trigger.title !== second) {
+      throw new Error('browser harness: parallel control found the wrong sibling')
+    }
+    trigger.click()
+    const dialog = await waitFor(
+      () => document.querySelector('.dsc-dialog.dsc-parallel'),
+      'parallel question dialog',
+    )
+    const editor = dialog.querySelector('textarea')
+    if (editor === null) throw new Error('browser harness: parallel question editor missing')
+    editor.value = 'compare these two plans'
+    const send = Array.from(dialog.querySelectorAll('.dsc-dialog-actions button')).find(
+      (button) => button.textContent === 'parallel.send',
+    )
+    if (send === undefined) throw new Error('browser harness: parallel send action missing')
+    send.click()
+    await waitFor(() => calls.prompt.length === 2, 'two parallel prompts', 3000)
+
+    const targets = calls.prompt.map((call) => call.target)
+    if (targets[0] !== first || targets[1] !== second) {
+      throw new Error(`browser harness: parallel prompts went to ${targets.join(', ')}`)
+    }
+    for (const call of calls.prompt) {
+      if (call.mode !== 'queue') throw new Error('browser harness: parallel prompt did not queue')
+      if (call.content?.[0]?.text !== 'compare these two plans') {
+        throw new Error('browser harness: parallel prompt changed the question')
+      }
+    }
+    await waitFor(
+      () => document.querySelector('#parallel-root .dsc-parallel-control')?.dataset.state === 'done',
+      'parallel control done state',
+    )
+    return {
+      first,
+      second,
+      targets,
+      prompts: calls.prompt.length,
+      state: document.querySelector('#parallel-root .dsc-parallel-control').dataset.state,
     }
   }
 })().catch((error) => {
