@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0
+
+- Add an editable carry-back review before changing the main line.
+- Let the review choose a main draft or background context; Shift preselects context.
+- Let the review switch between the generated summary and the original last answer.
+- Support Escape to cancel the review without touching the parent.
+- Add an explicit “carry and continue” action backed by the mounted parent composer submit bridge.
+- Enforce consultation mode before a new side-chat Agent is announced, and make it a default-deny allowlist for unknown tools.
+- Add per-side-chat consultation mode, defaulting to read-only and requiring an explicit switch before side-effecting tools run.
+- List recent non-archived side chats in the right-sidebar entry and reopen them without navigating the main window.
+- Offer an explicit second confirmation before replacing an occupied main draft.
+
+## 0.1.1
+
+- Keep an occupied main-line draft instead of treating `preserved` as a broken composer.
+- Carry a selection back only when it comes from the current side chat.
+- Accept only a summary from a newer turn; fail explicitly on timeout instead of carrying a stale answer.
+- Restore side-chat origins with a null fork point and use the extension priority band for the third-party tab.
+- Show the live session title in the side-chat tab.
+- Clarify the implemented scope and carry-back boundaries in both READMEs and the design blueprint.
+
+## 0.1.0
+
+- Initial public release: fork from a completed turn, full chat in the right sidebar, selection to side chat, carry conclusion back to the main composer, background-context carry, blank side chats, archive prompt, and title activity pulse.

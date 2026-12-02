@@ -140,7 +140,7 @@ async function loadPlugin() {
   const react = {
     useState: (value) => [value, () => {}],
     useCallback: (fn) => fn,
-    useEffect: () => {},
+    useEffect: (effect) => { return effect() },
     useSyncExternalStore: (_subscribe, read) => read(),
     createElement: () => null,
   }
@@ -193,6 +193,7 @@ function createContext() {
     services: {},
     bindings: {},
     summaries: {},
+    archivedSessionIds: [],
     draftResult: 'applied',
     mountedSession: undefined,
     openTabs: [],
@@ -251,6 +252,11 @@ function createContext() {
     uiWorkspace: {
       async archiveSession(sessionId, options) {
         calls.archive.push({ sessionId, options })
+      },
+    },
+    workspaces: {
+      list: {
+        getSnapshot: () => ({ archivedSessionIds: state.archivedSessionIds }),
       },
     },
     slots: {
@@ -358,6 +364,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
 
   assert.equal(state.resources.protocol, 'sidechat')
   assert.equal(state.tab.kind, 'sidechat')
+  assert.equal(state.tab.priority, 'extension', 'third-party tab types use the extension band')
   assert.deepEqual(state.tab.patterns, ['dsh-resource://sidechat/session/**'])
   assert.equal(state.dictionaries.namespace, 'sideChat')
   assert.ok(inject.includes('sidebarRight'))
@@ -366,6 +373,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   const definitions = state.slots.map((slot) => slot.definition.name)
   assert.deepEqual(definitions.sort(), [
     'conversation.chat.turnTail',
+    'conversation.composer.dock',
     'sidebar.right.pane.tab',
     'sidebar.right.pane.tab.title',
     'sidebar.right.tab.guide.entry',
@@ -382,6 +390,33 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   assert.equal(title.definition.key, 'dsh-side-chat', 'the chip dispatches by the same key')
   assert.equal(title.definition.inject().sessions, state.ctx.sessions)
 })
+
+/** Wait until the editable review card appears. */
+async function waitForReview() {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const review = globalThis.document.body.children.find((element) =>
+      element.className === 'dsc-dialog dsc-review' &&
+      typeof element.children?.[0]?.textContent === 'string' &&
+      element.children[0].textContent !== 'action.carryDraftOccupied' &&
+      element.children?.some((child) => child.className === 'dsc-dialog-actions')
+    )
+    if (review !== undefined) return review
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('review card did not appear')
+}
+
+/** Wait until the second confirmation for replacing an occupied draft appears. */
+async function waitForReplacementConfirmation() {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const review = globalThis.document.body.children.find((element) =>
+      element.className === 'dsc-dialog dsc-review' && element.children?.[0]?.textContent === 'action.carryDraftOccupied'
+    )
+    if (review !== undefined) return review
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('replacement confirmation did not appear')
+}
 
 /** Let the queued selection scan run. */
 function settle() {
@@ -402,11 +437,17 @@ function settle() {
  */
 function handoffThen(before, after) {
   let reads = 0
+  const first = typeof before === 'string' ? { text: before, turn: 1 } : before
+  const latest = typeof after === 'string' ? { text: after, turn: 2 } : after
   return () => {
     reads += 1
     return {
       status: 200,
-      body: { ok: true, text: reads === 1 ? before : after, turn: reads === 1 ? 1 : 2 },
+      body: {
+        ok: true,
+        text: reads === 1 ? first.text : latest.text,
+        turn: reads === 1 ? first.turn : latest.turn,
+      },
     }
   }
 }
@@ -570,6 +611,21 @@ test('the sidebar guide offers a branch and a blank side chat', async () => {
   assert.match(ctx.calls.rename.at(-1).title, /^chat.prefix\d{2}-\d{2} \d{2}:\d{2}$/)
 })
 
+test('the guide lists only reopenable children of the current main line', async () => {
+  const { ctx: state } = await loadPlugin()
+  const guide = state.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
+  state.summaries['session-child-1'] = { displayTitle: '侧聊 · 第一项', parentId: 'session-parent', running: false }
+  state.summaries['session-child-2'] = { displayTitle: '已归档', parentId: 'session-parent', running: false }
+  state.summaries['session-child-3'] = { displayTitle: '另一个主线', parentId: 'session-other', running: false }
+  state.summaries['session-child-4'] = { displayTitle: '子代理', parentId: 'session-parent', origin: 'subagent', running: false }
+  state.archivedSessionIds = ['session-child-2']
+  const injected = guide.definition.inject('session-parent')
+  assert.deepEqual(injected.history.map((item) => item.sessionId), ['session-child-1'])
+  injected.openHistory(injected.history[0])
+  assert.equal(state.calls.openResource.at(-1).address, 'dsh-resource://sidechat/session/session-child-1?parent=session-parent')
+})
+
+
 test('the guide capsule tells a branch from a blank chat', async () => {
   const { ctx } = await loadPlugin()
   const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
@@ -611,16 +667,45 @@ test('carry-back quotes only the highlighted passage when there is one', async (
 
   const childId = await turnTail(ctx).inject('session-parent').run(5)
   handoff = { status: 200, body: { ok: true, text: 'a long answer\nwith several lines', turn: 0 } }
-  globalThis.getSelection = () => ({ toString: () => '  with several lines  ' })
+  globalThis.getSelection = () => ({
+    toString: () => '  with several lines  ',
+    anchorNode: { nodeType: 1, closest: () => ({}) },
+  })
 
   try {
-    const result = await turnTail(ctx).inject(childId).run(0)
-    assert.equal(result, 'drafted')
+    const pending = turnTail(ctx).inject(childId).run(0)
+    const review = await waitForReview()
+    review.children[6].children[2].fire('click', {})
+    assert.equal(await pending, 'drafted')
     assert.equal(
       sink.drafts[0].options.prompt,
       '侧聊里引用的内容：\n\nwith several lines',
     )
     assert.doesNotMatch(sink.drafts[0].options.prompt, /a long answer/)
+  } finally {
+    delete globalThis.getSelection
+  }
+})
+
+test('carry-back ignores a selection made outside the side chat', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(5)
+  handoff = handoffThen('the whole answer', 'a short summary')
+  globalThis.getSelection = () => ({
+    toString: () => 'unrelated main-line text',
+    anchorNode: { nodeType: 1, closest: () => null },
+  })
+
+  try {
+    const pending = turnTail(ctx).inject(childId).run(0)
+    const review = await waitForReview()
+    review.children[6].children[2].fire('click', {})
+    assert.equal(await pending, 'drafted')
+    assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\na short summary`)
+    assert.doesNotMatch(sink.drafts[0].options.prompt, /unrelated main-line text/)
   } finally {
     delete globalThis.getSelection
   }
@@ -636,8 +721,10 @@ test('carry-back summarises the side chat before carrying it', async () => {
   globalThis.getSelection = () => ({ toString: () => '   ' })
 
   try {
-    const result = await turnTail(ctx).inject(childId).run(0)
-    assert.equal(result, 'drafted')
+    const pending = turnTail(ctx).inject(childId).run(0)
+    const review = await waitForReview()
+    review.children[6].children[2].fire('click', {})
+    assert.equal(await pending, 'drafted')
     assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\na short summary')
     assert.equal(ctx.calls.prompt.length, 1, 'the side chat is asked for a summary first')
     assert.equal(ctx.calls.prompt[0].target, childId)
@@ -647,6 +734,59 @@ test('carry-back summarises the side chat before carrying it', async () => {
   } finally {
     delete globalThis.getSelection
   }
+})
+
+test('carry-back rejects an older answer that merely changed on disk', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen({ text: 'old answer', turn: 4 }, { text: 'unrelated old answer', turn: 4 })
+
+  const originalNow = Date.now
+  let now = 0
+  Date.now = () => now
+  const originalSetTimeout = globalThis.setTimeout
+  globalThis.setTimeout = (callback) => {
+    now += 121000
+    callback()
+    return 0
+  }
+
+  try {
+    await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryTimedOut/)
+    assert.equal(sink.drafts.length, 0)
+  } finally {
+    Date.now = originalNow
+    globalThis.setTimeout = originalSetTimeout
+  }
+})
+
+test('carry-back accepts a summary from a newer turn', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen({ text: 'old answer', turn: 4 }, { text: 'fresh summary', turn: 5 })
+
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\nfresh summary')
+})
+
+test('a side chat with a null fork point survives a reload', async () => {
+  const first = await loadPlugin()
+  first.storage.set('dsh.side-chat.v1', JSON.stringify({
+    'session-child-1': { parentSessionId: 'session-parent', atSeq: null },
+  }))
+
+  seedStorage = { 'dsh.side-chat.v1': first.storage.get('dsh.side-chat.v1') }
+  const reloaded = await loadPlugin()
+  assert.equal(turnTail(reloaded.ctx).inject('session-child-1').mode, 'carry')
 })
 
 test('a side chat offers carry-back from its own turns, across a reload', async () => {
@@ -662,50 +802,128 @@ test('a side chat offers carry-back from its own turns, across a reload', async 
   assert.equal(turnTail(reloaded.ctx).inject('session-unrelated').mode, 'open')
 })
 
-test('carry-back puts the summary in the main composer instead of speaking for the user', async () => {
+test('carry-back reviews the summary before putting it in the main composer', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
   ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
-
   const childId = await turnTail(ctx).inject('session-parent').run(3)
-  handoff = handoffThen('  use a Map, not an array  ', '用 Map，不要用数组')
-
-  const result = await turnTail(ctx).inject(childId).run(0)
-
-  assert.equal(result, 'drafted')
-  assert.deepEqual(handoffs, [
-    `/side-chat/handoff?child=${encodeURIComponent(childId)}&parent=session-parent`,
-    `/side-chat/handoff?child=${encodeURIComponent(childId)}&parent=session-parent`,
-  ])
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
   assert.equal(sink.drafts.length, 1)
-  assert.equal(sink.drafts[0].binding, ctx.bindings['session-parent'])
-  assert.equal(sink.drafts[0].options.clearPreviousDraft, false)
-  assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\n用 Map，不要用数组')
-  // The only prompt is the summary request to the side chat; the main line is never asked anything.
-  assert.deepEqual(
-    ctx.calls.prompt.map((call) => call.target),
-    [childId],
-  )
+  assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\nnew conclusion`)
 })
 
-test('a composer that will not take the draft is reported, never routed around', async () => {
+
+test('carry-back can cancel a review without touching the main line', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[0].fire('click', {})
+  assert.equal(await pending, 'cancelled')
+  assert.equal(sink.drafts.length, 0)
+})
+
+
+test('escape cancels the carry review', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  await waitForReview()
+  globalThis.document.fire('keydown', { key: 'Escape', stopPropagation() {} })
+  assert.equal(await pending, 'cancelled')
+  assert.equal(sink.drafts.length, 0)
+})
+
+test('carry-back writes the edited review text', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[4].value = 'edited conclusion'
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts[0].options.prompt, 'edited conclusion')
+})
+
+
+test('the review can switch from the summary to the original answer', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'new conclusion')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  const sources = review.children[2]
+  assert.equal(sources.children.length, 2)
+  sources.children[1].fire('click', {})
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\nold answer`)
+  assert.equal(review.children[3].textContent, 'review.original')
+})
+
+test('an occupied main draft can be kept or explicitly replaced', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
   ctx.draftResult = 'preserved'
   ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
-
   const childId = await turnTail(ctx).inject('session-parent').run(3)
   handoff = handoffThen('conclusion', '结论')
 
-  await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryNoComposer/)
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[2].fire('click', {})
+  const confirmation = await waitForReplacementConfirmation()
+  confirmation.children[2].children[0].fire('click', {})
 
-  assert.equal(sink.drafts.length, 1, 'the draft is still offered first')
-  // Nothing was sent to the main line: an unavailable composer is not an excuse
-  // to put words in the user's mouth.
-  assert.deepEqual(
-    ctx.calls.prompt.filter((call) => call.target === 'session-parent'),
-    [],
-  )
+  assert.equal(await pending, 'cancelled')
+  assert.equal(sink.drafts.length, 1, 'only the initial draft attempt happened')
+  assert.equal(sink.drafts[0].options.clearPreviousDraft, false)
+})
+
+test('an occupied main draft is replaced only after explicit confirmation', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('conclusion', '结论')
+
+  const original = ctx.services.conversation?.input
+  let calls = 0
+  ctx.services.conversation = {
+    input: {
+      requestDraftInitialization(binding, options) {
+        calls += 1
+        sink.drafts.push({ binding, options })
+        return calls === 1 ? 'preserved' : 'applied'
+      },
+    },
+  }
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[2].fire('click', {})
+  const confirmation = await waitForReplacementConfirmation()
+  confirmation.children[2].children[1].fire('click', {})
+
+  assert.equal(await pending, 'drafted')
+  assert.equal(sink.drafts.length, 2)
+  assert.equal(sink.drafts[0].options.clearPreviousDraft, false)
+  assert.equal(sink.drafts[1].options.clearPreviousDraft, true)
+  ctx.services.conversation = original
 })
 
 test('carry-back reports an empty side chat instead of drafting nothing', async () => {
@@ -736,7 +954,7 @@ test('an unreachable host route is reported as a status, not as a JSON error', a
   )
 })
 
-test('shift carry-back queues the summary as main-line context', async () => {
+test('shift carry-back opens the review with background context preferred', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
   ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
@@ -745,7 +963,12 @@ test('shift carry-back queues the summary as main-line context', async () => {
   handoff = handoffThen('use a Map, not an array', '用 Map，不要用数组')
   context = { status: 200, body: { ok: true, sessionId: 'session-parent' } }
 
-  const result = await turnTail(ctx).inject(childId).run(0, { inject: true })
+  const pending = turnTail(ctx).inject(childId).run(0, { inject: true })
+  const review = await waitForReview()
+  const contextButton = review.children[6].children[1]
+  assert.match(contextButton.className, /dsc-review-context-preferred/)
+  contextButton.fire('click', {})
+  const result = await pending
 
   assert.equal(result, 'injected')
   const post = requests.find((request) => request.url === '/side-chat/context')
@@ -753,7 +976,6 @@ test('shift carry-back queues the summary as main-line context', async () => {
   assert.equal(post.init.method, 'POST')
   assert.equal(post.init.credentials, 'same-origin')
   assert.equal(post.init.headers['Content-Type'], 'application/json')
-  // The marker is what a cross-site caller cannot set without a preflight the host never grants.
   assert.equal(post.init.headers['X-Side-Chat'], '1')
   assert.deepEqual(JSON.parse(post.init.body), {
     sessionId: 'session-parent',
@@ -768,6 +990,7 @@ test('shift carry-back queues the summary as main-line context', async () => {
   )
 })
 
+
 test('a cold main line makes context carry fail instead of waking it', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
@@ -777,13 +1000,122 @@ test('a cold main line makes context carry fail instead of waking it', async () 
   handoff = handoffThen('conclusion', '结论')
   context = { status: 409, body: { ok: false, error: 'the session is not live; use the draft instead' } }
 
-  await assert.rejects(turnTail(ctx).inject(childId).run(0, { inject: true }), /not live/)
+  const pending = turnTail(ctx).inject(childId).run(0, { inject: true })
+  const review = await waitForReview()
+  review.children[6].children[1].fire('click', {})
+  await assert.rejects(pending, /not live/)
 
   assert.equal(sink.drafts.length, 0, 'shift means context, not a silent change of carrier')
   assert.deepEqual(
     ctx.calls.prompt.filter((call) => call.target === 'session-parent'),
     [],
   )
+})
+
+test('the tab title follows the catalog display title and running state', async () => {
+  const { ctx } = await loadPlugin()
+  const title = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.pane.title')
+    ?? ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab.title')
+  ctx.summaries['session-child-7'] = {
+    displayTitle: '侧聊 · 实时标题',
+    running: true,
+  }
+  const element = title.component({
+    ...title.definition.inject(),
+    useTabInfo: () => ({ tab: { title: 'Side chat', navigation: { address: 'dsh-resource://sidechat/session/session-child-7' } } }),
+  })
+  assert.match(element.props.className, /dsc-title-running/)
+  assert.equal(element.props.children[1].props.children, '侧聊 · 实时标题')
+})
+
+test('carry and continue uses the parent composer submit bridge', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  let submitted = 0
+  const bridge = ctx.slots.find((slot) => slot.definition.name === 'conversation.composer.dock')
+  bridge.component({
+    sessionId: 'session-parent',
+    inputActions: { submit() { submitted += 1 } },
+  })
+  assert.equal(submitted, 0, 'registering the bridge must not submit anything')
+  assert.equal(bridge.component({ sessionId: 'session-other', inputActions: {} }), null)
+  assert.equal(submitted, 0, 'a different session\'s bridge stays separate')
+
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'continue with this')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[3].fire('click', {})
+
+  assert.equal(await pending, 'continued')
+  assert.equal(sink.drafts.length, 1)
+  assert.equal(sink.drafts[0].options.prompt, '侧聊的结论：\n\ncontinue with this')
+  assert.equal(submitted, 1, 'the stock composer submit must run exactly once')
+})
+
+test('carry and continue fails before drafting when no composer is mounted', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(3)
+  handoff = handoffThen('old answer', 'do not leave a surprise draft')
+  const pending = turnTail(ctx).inject(childId).run(0)
+  const review = await waitForReview()
+  review.children[6].children[3].fire('click', {})
+
+  await assert.rejects(pending, /carryNoComposer/)
+  assert.equal(sink.drafts.length, 0, 'a failed continuation must not write a draft')
+})
+
+test('the side-chat tab exposes a consultation control for the selected child only', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const element = tabSlot.component({
+    useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+  })
+  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
+  assert.equal(element.props.children[0].props.sessionId, 'session-child-1')
+})
+
+test('the side-chat tab keeps the access control outside the embedded conversation', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const element = tabSlot.component({
+    useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+  })
+  assert.equal(element.props.children[0].type.name, 'SideChatModeControl')
+  assert.deepEqual(element.props.children[1].props.session, {})
+})
+
+test('opening a side chat registers consultation before the tab paints', async () => {
+  const { ctx } = await loadPlugin()
+  const controller = new AbortController()
+  const iterator = ctx.resources.open(
+    'dsh-resource://sidechat/session/session-child-9?parent=session-parent',
+    { signal: controller.signal },
+  )
+  await iterator.next()
+
+  const registration = requests.find((request) =>
+    request.url === '/side-chat/mode' && JSON.parse(request.init.body).sessionId === 'session-child-9',
+  )
+  assert.ok(registration, 'the resource must register its child as consultation')
+  assert.equal(registration.init.method, 'POST')
+  assert.equal(registration.init.headers['X-Side-Chat'], '1')
+  assert.deepEqual(JSON.parse(registration.init.body), {
+    sessionId: 'session-child-9',
+    mode: 'consult',
+  })
+  assert.equal(ctx.calls.retain.length, 1, 'the tab is retained only after the policy request settles')
+  controller.abort()
+  await iterator.next()
 })
 
 test('the resource provider retains the child for the tab lifetime and releases it', async () => {
@@ -908,16 +1240,16 @@ test('a second close replaces the question instead of stacking one on top', asyn
 test('a fork this browser never opened still offers carry-back', async () => {
   const { ctx } = await loadPlugin()
   // No stored origin: the sideless path is a fork the built-in Branch command made.
-  ctx.summaries['session-child-9'] = { parentSessionId: 'session-parent', running: false }
+  ctx.summaries['session-child-9'] = { parentId: 'session-parent', running: false }
 
-  assert.equal(turnTail(ctx).inject('session-child-9').mode, 'carry')
+  assert.equal(turnTail(ctx).inject('session-child-9').mode, 'carry', 'the shipped parentId shape must survive a reload')
   assert.equal(turnTail(ctx).inject('session-top').mode, 'open', 'a top-level line opens a side chat')
 })
 
 test('a subagent child does not offer carry-back', async () => {
   const { ctx } = await loadPlugin()
   ctx.summaries['session-child-9'] = {
-    parentSessionId: 'session-parent',
+    parentId: 'session-parent',
     origin: 'subagent',
     running: false,
   }
@@ -938,7 +1270,10 @@ test('a composer bound to an older generation is reported, not spoken over', asy
   handoff = handoffThen('conclusion', '结论')
 
   try {
-    await assert.rejects(turnTail(ctx).inject(childId).run(0), /action.carryNoComposer/)
+    const pending = turnTail(ctx).inject(childId).run(0)
+    const review = await waitForReview()
+    review.children[6].children[2].fire('click', {})
+    await assert.rejects(pending, /action.carryNoComposer/)
     assert.deepEqual(
       ctx.calls.prompt.filter((call) => call.target === 'session-parent'),
       [],

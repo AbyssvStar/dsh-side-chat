@@ -17,14 +17,14 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 ### Branching and the session
 
 - **Branch from any turn.** Every finished answer in the main line carries a `◫` action that forks at that turn and opens the child in the right sidebar. Unlike the built-in branch, it does not navigate the main window away.
-- **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals.
+- **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals. Side chats start in read-only consultation; use the control in the side-chat tab to allow writes for that session.
 - **Visible activity.** While a side chat keeps running in the background, its tab title pulses, so you do not have to switch to it to find out.
 
 ### Carrying back
 
-- **Summarise, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript — and then puts the conclusion into the parent's composer. Whether it is sent is up to you.
-- **Carry only the selection.** Select text before pressing `↩` and the selection is carried instead of a summary.
-- **Never speaks for you.** A carry writes a draft. If the composer cannot take it (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote.
+- **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft, background context, or an explicit “carry and continue”. The first two do not wake the main line; only the last submits a turn through the mounted parent input machine.
+- **Carry only a side-chat selection.** Select text in the side chat before pressing `↩` and that passage is carried instead of a summary. A selection elsewhere on the page is ignored.
+- **Never speaks for you.** By default a carry writes a draft. An existing main-line draft is left untouched unless you explicitly confirm its replacement. “Carry and continue” is the only path that submits a parent turn; if the parent input machine is not mounted it fails before writing a draft, so no unsent residue is left behind. If the composer cannot take a draft (the session moved away, the page just reloaded), the carry reports a failure instead of degrading into a message you never wrote. Holding Shift while opening the review preselects background context; nothing is written until you confirm.
 
 ### Entries
 
@@ -37,6 +37,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 - **Automatic naming.** A fork inherits its parent's title verbatim, so a new side chat is renamed to `Side chat · MM-DD HH:mm` shortly after it opens, which keeps the session list readable.
 - **Archive on close, if you want.** Closing the tab raises a card at the top of the page asking whether to archive the child. Archiving removes it from the list (it stays recoverable under the archive filter); keeping it leaves everything as it is.
+- **Reopen recent side chats.** The right-sidebar entry lists up to eight non-archived side chats belonging to the current main line. Selecting one reopens that child in the sidebar instead of navigating the main window away.
 
 ## Install
 
@@ -81,9 +82,13 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 GET /side-chat/handoff?child=<sessionId>&parent=<parentSessionId>
 ```
 
-The host scans the child's log read-only through `sessionPersistence` and returns the last assistant message that carries text. A carry takes two steps: read the current answer as a baseline, trigger the side chat's summary, then poll that route until an answer different from the baseline appears and the turn has finished (two-minute cap, after which the baseline answer is carried).
+The host scans the child's log read-only through `sessionPersistence` and returns the last assistant message that carries text. A carry takes two steps: read the current answer as a baseline, trigger the side chat's summary, then poll that route until an answer from a newer turn appears and the turn has finished. If the summary does not finish within two minutes, the carry fails explicitly rather than carrying a stale answer.
 
-**Writing the draft.** The conclusion is written into the main composer with `requestDraftInitialization`. When that call is unavailable the carry fails loudly rather than falling back to another channel.
+**Review and writing.** The generated conclusion or selected passage opens in an editable review card. Confirming the draft writes through `requestDraftInitialization`; an occupied draft returns `preserved`, so the plugin reports the conflict without overwriting it. A blocked or unavailable composer fails loudly rather than falling back to another channel or speaking for the user. Escape cancels without changing the main line.
+
+**Carrying as context.** Holding Shift while opening the review preselects background context; confirming then uses `agent.inject` to queue the conclusion for the parent's next turn. It does not wake an idle main line and does not send a message on the user's behalf.
+
+**Carry and continue.** The explicit “carry and continue” action writes the parent draft and then calls the mounted parent’s public `InputActions.submit()`, so DSH keeps ownership of command, attachment, and submission semantics. Without a mounted parent input machine the action fails before writing a draft.
 
 **Blank side chats** go through `sessions.create` and therefore have no `parentSession`. Their address omits `parent`, so the carry-back action is absent rather than broken.
 
@@ -102,14 +107,15 @@ None of this is authentication — the GUI's own login is the only credential on
 
 - **A fork is always listed.** DSH has no hidden flag for sessions, and the supported alternatives cost more than they save: archiving makes a session unable to run a turn, and the subagent origin turns the composer read-only. The plugin settles for making rows distinguishable (a timestamped title) and asking whether to archive when the tab closes.
 - **An archived side chat cannot be resumed.** That is DSH's own gate: an archived session is rejected before its first step. Archive only the ones you are done with.
-- **The summary is a real model call.** A carry costs one extra call and one extra message, and the side chat reads as running while it happens; if it does not finish within two minutes the current answer is carried instead.
+- **The summary is a real model call.** A carry costs one extra call and one extra message, and the side chat reads as running while it happens. If it does not finish within two minutes the carry fails explicitly rather than carrying a stale answer.
+- **Consultation is the default.** A side chat starts read-only with an allowlist: known read-only tools pass, while file changes, shells, terminals, MCP tools, and any unknown or future tool are denied until you explicitly allow writes for that session. The grant is per side chat and is not persisted across a harness restart.
 - **The host routes are optional.** Without a webserver (headless, tui) the panel still works and carry-back degrades to copy and paste.
-- **Parentage is stored per browser.** The child-to-parent map lives in `localStorage` under `dsh.side-chat.v1`. After clearing storage or switching browsers, a fork is still recognisable through the catalog's `parentSessionId`, so carry-back keeps working.
+- **Parentage is stored per browser.** The child-to-parent map lives in `localStorage` under `dsh.side-chat.v1`. After clearing storage or switching browsers, a fork is still recognisable through the catalog's `parentId`, so carry-back keeps working.
 - **The selection button is a document-level element.** A text selection is a browser fact rather than a session one, so the button is not a session-scoped seat; it hides itself when the selection sits inside one of its own panels.
 
 ## Compatibility
 
-The plugin relies on seams that are not a public API: `ctx.get('agents')`, `ctx.get('sessionPersistence')`, `ctx.get('webServer')`, the client seats `conversation.chat.turnTail`, `sidebar.right.pane.tab` and its `.title`, `sidebar.right.tab.guide.entry`, and `requestDraftInitialization`. A DSH upgrade may move any of them.
+The plugin relies on seams that are not a public API: `ctx.get('agents')`, `ctx.get('sessionPersistence')`, `ctx.get('webServer')`, the client seats `conversation.chat.turnTail`, `conversation.composer.dock`, `sidebar.right.pane.tab` and its `.title`, `sidebar.right.tab.guide.entry`, `requestDraftInitialization`, and `InputActions.submit`. A DSH upgrade may move any of them.
 
 ```sh
 npm run check    # same as: node scripts/check-dsh-compat.mjs <dsh-root>
@@ -123,7 +129,7 @@ The script asserts that each seam still exists in the installed DSH and names th
 npm test
 ```
 
-Neither suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan.
+Neither suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. This catches contract and state-machine regressions, but not real browser layout, React lifecycle, or editor behavior.
 
 ## Documents
 
