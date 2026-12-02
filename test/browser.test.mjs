@@ -63,22 +63,26 @@ async function findChrome() {
 function createFixtureServer() {
   let handoffReads = 0
   let mode = 'consult'
+  const modes = {}
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     if (url.pathname === '/__test/reset' && req.method === 'POST') {
       handoffReads = 0
       mode = 'consult'
+      for (const sessionId of Object.keys(modes)) modes[sessionId] = 'consult'
       return json(res, 200, { ok: true })
     }
     if (url.pathname === '/__test/state') {
-      return json(res, 200, { handoffReads, mode })
+      return json(res, 200, { handoffReads, mode, modes })
     }
     if (url.pathname === '/side-chat/mode' && req.method === 'GET') {
-      return json(res, 200, { ok: true, sessionId: url.searchParams.get('sessionId'), mode })
+      const sessionId = url.searchParams.get('sessionId')
+      return json(res, 200, { ok: true, sessionId, mode: modes[sessionId] ?? 'consult' })
     }
     if (url.pathname === '/side-chat/mode' && req.method === 'POST') {
       const body = await readJson(req)
       mode = body.mode === 'write' ? 'write' : 'consult'
+      if (typeof body.sessionId === 'string' && body.sessionId !== '') modes[body.sessionId] = mode
       return json(res, 200, { ok: true, sessionId: body.sessionId, mode })
     }
     if (url.pathname === '/side-chat/handoff') {
@@ -114,9 +118,10 @@ function createFixtureServer() {
     reset() {
       handoffReads = 0
       mode = 'consult'
+      for (const sessionId of Object.keys(modes)) modes[sessionId] = 'consult'
     },
     state() {
-      return { handoffReads, mode }
+      return { handoffReads, mode, modes }
     },
   }
 }
@@ -273,24 +278,51 @@ async function evaluate(cdp, expression, awaitPromise = false) {
 }
 
 /**
- * Wait until the harness is ready and run the page test.
+ * Wait until one harness entry point exists.
+ * @param {object} cdp - DevTools client.
+ * @param {string} runner - global function name to wait for.
+ * @returns {Promise<void>}
+ */
+async function waitForRunner(cdp, runner, previousLoad) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    let state
+    try {
+      state = await evaluate(cdp, `({
+        ready: document.readyState,
+        hasRunner: typeof window[${JSON.stringify(runner)}] === 'function',
+        loadId: window.__sideChatHarnessLoadId ?? null,
+        startupError: window.__sideChatE2EStartupError ?? null,
+      })`)
+    } catch {
+      // A reload briefly destroys the execution context.
+      state = undefined
+    }
+    if (state?.startupError !== null && state?.startupError !== undefined) throw new Error(state.startupError)
+    if (state?.ready === 'complete' && state?.hasRunner === true && state?.loadId !== previousLoad) return
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50))
+  }
+  throw new Error(`browser harness did not become ready: ${runner}`)
+}
+
+/**
+ * Run the first page test.
  * @param {object} cdp - DevTools client.
  * @returns {Promise<object>} page test result.
  */
 async function runPage(cdp) {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
-    const state = await evaluate(cdp, `({
-      ready: document.readyState,
-      hasRunner: typeof window.__runSideChatE2E === 'function',
-      startupError: window.__sideChatE2EStartupError ?? null,
-    })`)
-    if (state.startupError !== null) throw new Error(state.startupError)
-    if (state.ready === 'complete' && state.hasRunner) {
-      return evaluate(cdp, 'window.__runSideChatE2E()', true)
-    }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 50))
-  }
-  throw new Error('browser harness did not become ready')
+  await waitForRunner(cdp, '__runSideChatE2E')
+  return evaluate(cdp, 'window.__runSideChatE2E()', true)
+}
+
+/**
+ * Reload the page, then wait until the rebuilt plugin exposes its reload test.
+ * @param {object} cdp - DevTools client.
+ * @returns {Promise<void>}
+ */
+async function reloadPage(cdp) {
+  const previousLoad = await evaluate(cdp, 'window.__sideChatHarnessLoadId')
+  await cdp.send('Page.reload', { ignoreCache: true })
+  await waitForRunner(cdp, '__runSideChatReloadE2E', previousLoad)
 }
 
 /**
@@ -342,7 +374,13 @@ async function main() {
     assert.equal(result.drafts, 2)
     assert.equal(result.submits, 1)
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
-    console.log('ok  browser harness: consultation, fork, review, continue, and occupied-draft confirmation passed in real Chrome')
+    await reloadPage(cdp)
+    const reloaded = await evaluate(cdp, 'window.__runSideChatReloadE2E()', true)
+    assert.equal(reloaded.mode, 'carry')
+    assert.equal(reloaded.drafts, 1)
+    assert.equal(reloaded.submits, 1)
+    assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
+    console.log('ok  browser harness: per-session modes and real reload restoration passed in Chrome')
   } catch (error) {
     if (cdp !== undefined) {
       await captureFailure(cdp).catch(() => {})

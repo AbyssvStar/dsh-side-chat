@@ -1,5 +1,6 @@
 /* global React, ReactDOM */
-(async () => {
+window.__sideChatHarnessLoadId = crypto.randomUUID()
+;(async () => {
 
   const status = document.getElementById('status')
   const plugin = window.__loadedModule?.factory((name) => {
@@ -22,7 +23,6 @@
     drafts: [],
     draftResults: [],
     submits: 0,
-    modePosts: [],
   }
   let childSessionId = ''
   const slots = []
@@ -192,6 +192,29 @@
     }
     modeButton.click()
     await waitFor(() => modeButton.dataset.mode === 'write', 'write mode')
+
+    // Access is per session: a fresh side chat starts read-only even when the
+    // previous one was explicitly allowed to write.
+    mount('mode-secondary-root', React.createElement(pane.component, {
+      useResource: () => ({
+        value: {
+          childSessionId: 'session-side-browser',
+          reference: { sessionId: 'session-side-browser' },
+        },
+      }),
+      useTabInfo: () => ({
+        tab: { contentId: 'dsh-resource://sidechat/session/session-side-browser?parent=session-main' },
+      }),
+      SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
+      renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+    }))
+    const secondaryMode = await waitFor(
+      () => document.querySelector('#mode-secondary-root .dsc-mode-control'),
+      'secondary consultation control',
+    )
+    await waitFor(() => secondaryMode.dataset.mode === 'consult', 'secondary consultation mode')
+    secondaryMode.click()
+    await waitFor(() => secondaryMode.dataset.mode === 'write', 'secondary write mode')
     modeButton.click()
     await waitFor(() => modeButton.dataset.mode === 'consult', 'consult mode')
 
@@ -307,6 +330,57 @@
       fork: calls.fork,
       openResource: calls.openResource,
       prompt: calls.prompt,
+      drafts: calls.drafts.length,
+      submits: calls.submits,
+    }
+  }
+
+  window.__runSideChatReloadE2E = async () => {
+    await fetch('/__test/reset', { method: 'POST' })
+    calls.prompt.length = 0
+    calls.drafts.length = 0
+    calls.submits = 0
+    const turnTail = byName('conversation.chat.turnTail').definition
+    const carry = turnTail.inject('session-child-browser')
+    if (carry.mode !== 'carry') throw new Error('browser harness: reload lost the stored origin')
+    const bridge = byName('conversation.composer.dock')
+    mount('composer-root', React.createElement(bridge.component, {
+      sessionId: 'session-main',
+      inputActions: {
+        submit() {
+          calls.submits += 1
+        },
+      },
+    }))
+    mount('carry-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      key: 'after-reload',
+      seq: 0,
+      t: (key) => key,
+      mode: carry.mode,
+      run: carry.run,
+    }))
+    const action = await waitFor(
+      () => document.querySelector('#carry-root .dsc-turn-action'),
+      'carry action after reload',
+    )
+    action.click()
+    const review = await waitFor(
+      () => document.querySelector('.dsc-review[data-dsc-own]'),
+      'carry review after reload',
+      6000,
+    )
+    const button = Array.from(review.querySelectorAll('.dsc-dialog-actions button')).find(
+      (candidate) => candidate.textContent === 'review.continue',
+    )
+    if (button === undefined) throw new Error('browser harness: continue action missing after reload')
+    button.click()
+    await waitFor(() => calls.submits === 1, 'composer submit after reload', 3000)
+    if (calls.drafts.length !== 1) throw new Error('browser harness: reload draft was not initialized once')
+    if (!calls.drafts[0].options.prompt.includes('侧聊的结论')) {
+      throw new Error('browser harness: reload lost the composed side-chat conclusion')
+    }
+    return {
+      mode: carry.mode,
       drafts: calls.drafts.length,
       submits: calls.submits,
     }
