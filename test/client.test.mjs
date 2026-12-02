@@ -198,6 +198,7 @@ function createContext() {
     mountedSession: undefined,
     openTabs: [],
     activeTab: undefined,
+    forkOpenedTabs: false,
     promptResult: { ok: true, value: { accepted: true } },
   }
   let nextId = 0
@@ -276,7 +277,18 @@ function createContext() {
       async fork(options) {
         calls.fork.push(options)
         nextId += 1
-        return `session-child-${nextId}`
+        const childId = `session-child-${nextId}`
+        if (state.forkOpenedTabs) {
+          state.openTabs = [
+            ...state.openTabs,
+            {
+              id: `tab-${nextId}`,
+              kind: 'sidechat',
+              navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=${options.sessionId}&at=${options.atSeq}` },
+            },
+          ]
+        }
+        return childId
       },
       async create(options) {
         calls.create.push(options)
@@ -1195,8 +1207,52 @@ test('a comparison pair keeps one preferred answer without changing either sessi
   injected.preferParallel(second)
   assert.equal(injected.preferredWith(first), second)
   assert.equal(injected.preferredWith(second), second)
+  injected.preferParallel(second)
+  assert.equal(injected.preferredWith(first), '', 'clicking the chosen answer again clears the choice')
+  assert.equal(injected.preferredWith(second), '')
   assert.deepEqual(ctx.calls.prompt, [], 'preferring an answer sends nothing')
   assert.deepEqual(ctx.calls.draft, [], 'preferring an answer writes no draft')
+})
+
+test('a comparison preference survives a reload and stays pair-scoped', async () => {
+  const firstLoad = await loadPlugin()
+  const first = await turnTail(firstLoad.ctx).inject('session-parent').run(7)
+  const second = await turnTail(firstLoad.ctx).inject('session-parent').run(7)
+  firstLoad.ctx.mountedSession = 'session-parent'
+  firstLoad.ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  const firstSlot = firstLoad.ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  firstSlot.definition.inject().preferParallel(first)
+
+  seedStorage = {
+    'dsh.side-chat.v1': firstLoad.storage.get('dsh.side-chat.v1'),
+    'dsh.side-chat.prefer.v1': firstLoad.storage.get('dsh.side-chat.prefer.v1'),
+  }
+  const reloaded = await loadPlugin()
+  reloaded.ctx.mountedSession = 'session-parent'
+  reloaded.ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  const reloadedSlot = reloaded.ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  assert.equal(reloadedSlot.definition.inject().preferredWith(first), first)
+
+  const third = await turnTail(reloaded.ctx).inject('session-parent').run(7)
+  const fourth = await turnTail(reloaded.ctx).inject('session-parent').run(7)
+  reloaded.ctx.openTabs = []
+  const otherFirst = await turnTail(reloaded.ctx).inject('session-other').run(7)
+  const otherSecond = await turnTail(reloaded.ctx).inject('session-other').run(7)
+  reloaded.ctx.openTabs = [
+    { id: 'tab-3', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${otherFirst}?parent=session-other&at=7` } },
+    { id: 'tab-4', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${otherSecond}?parent=session-other&at=7` } },
+  ]
+  assert.equal(
+    reloadedSlot.definition.inject().preferredWith(otherFirst),
+    '',
+    'a newly opened pair does not inherit an older preference',
+  )
 })
 
 test('a lone side chat does not advertise a comparison control', async () => {
@@ -1316,6 +1372,8 @@ test('a fresh side chat is renamed so its row can be told apart', async () => {
 
 test('a comparison pair has distinguishable rows even within one minute', async () => {
   const { ctx } = await loadPlugin()
+  ctx.mountedSession = 'session-parent'
+  ctx.forkOpenedTabs = true
 
   const first = await turnTail(ctx).inject('session-parent').run(3)
   const second = await turnTail(ctx).inject('session-parent').run(3)

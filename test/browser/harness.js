@@ -600,6 +600,56 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       drafts: calls.drafts.length,
     }
   }
+  window.__runSideChatParallelReloadE2E = async () => {
+    calls.prompt.length = 0
+    const first = 'session-child-browser'
+    const second = 'session-child-browser-2'
+    sidebarTabs = [
+      {
+        id: 'parallel-first',
+        kind: 'sidechat',
+        navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-main` },
+      },
+      {
+        id: 'parallel-second',
+        kind: 'sidechat',
+        navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-main` },
+      },
+    ]
+    const stored = localStorage.getItem('dsh.side-chat.prefer.v1')
+    if (stored === null || !stored.includes(second)) {
+      throw new Error('browser harness: comparison preference was not persisted')
+    }
+    const tab = byName('sidebar.right.pane.tab')
+    const tabInjected = tab.definition.inject()
+    if (tabInjected.preferredWith(first) !== second) {
+      throw new Error('browser harness: reload lost the comparison preference')
+    }
+    mount('parallel-root', React.createElement(tab.component, {
+      useResource: () => ({ value: { childSessionId: second, reference: { sessionId: second } } }),
+      useTabInfo: () => ({ tab: { contentId: `dsh-resource://sidechat/session/${second}?parent=session-main` } }),
+      SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
+      renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      ...tabInjected,
+    }))
+    const control = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preference-control'),
+      'restored preference control',
+    )
+    if (control.dataset.preferred === undefined) {
+      throw new Error('browser harness: reloaded preference was not painted')
+    }
+    control.click()
+    await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preference-control')?.dataset.preferred === undefined,
+      'cleared restored preference',
+    )
+    if (tabInjected.preferredWith(first) !== '') {
+      throw new Error('browser harness: clicking the preferred answer did not clear it')
+    }
+    return { preferred: '', prompts: calls.prompt.length }
+  }
+
   window.__runSideChatParallelE2E = async () => {
     await fetch('/__test/reset', { method: 'POST' })
     forkCount = 0

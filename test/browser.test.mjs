@@ -376,6 +376,7 @@ async function main() {
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
     await reloadPage(cdp)
     const reloaded = await evaluate(cdp, 'window.__runSideChatReloadE2E()', true)
+
     assert.equal(reloaded.mode, 'carry')
     assert.equal(reloaded.drafts, 1)
     assert.equal(reloaded.submits, 1)
@@ -396,6 +397,10 @@ async function main() {
     assert.equal(parallel.state, 'done')
     assert.equal(parallel.preferred, parallel.second)
     assert.equal(parallel.preferenceState, '')
+    await reloadPage(cdp)
+    const restored = await evaluate(cdp, 'window.__runSideChatParallelReloadE2E()', true)
+    assert.equal(restored.preferred, '')
+    assert.equal(restored.prompts, 0)
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
     console.log('ok  browser harness: guide entries, selection, close lifecycle, and parallel send passed in Chrome')
   } catch (error) {
