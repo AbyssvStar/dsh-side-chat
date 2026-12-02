@@ -379,8 +379,17 @@ async function main() {
     assert.equal(reloaded.mode, 'carry')
     assert.equal(reloaded.drafts, 1)
     assert.equal(reloaded.submits, 1)
+    const sidebar = await evaluate(cdp, 'window.__runSideChatSidebarE2E()', true)
+    assert.equal(sidebar.fork, 1)
+    assert.equal(sidebar.create, 1)
+    assert.equal(sidebar.openResource, 3)
+    assert.deepEqual(sidebar.focus, ['tab-secondary'])
+    assert.equal(sidebar.drafts, 1)
+    assert.equal(sidebar.archive.length, 1)
+    assert.equal(sidebar.archive[0].sessionId, 'session-child-browser')
+    assert.equal(sidebar.archive[0].options.stopActivity, true)
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
-    console.log('ok  browser harness: per-session modes and real reload restoration passed in Chrome')
+    console.log('ok  browser harness: guide entries, recent chats, selection, and close lifecycle passed in Chrome')
   } catch (error) {
     if (cdp !== undefined) {
       await captureFailure(cdp).catch(() => {})

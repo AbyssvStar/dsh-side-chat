@@ -18,16 +18,36 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
 
   const calls = {
     fork: [],
+    create: [],
     openResource: [],
+    focus: [],
+    archive: [],
     prompt: [],
     drafts: [],
     draftResults: [],
     submits: 0,
   }
   let childSessionId = ''
+  let closeHandler
   const slots = []
+  const sidebarTabs = [
+    {
+      id: 'tab-child',
+      kind: 'sidechat',
+      navigation: {
+        address: 'dsh-resource://sidechat/session/session-child-browser?parent=session-main',
+      },
+    },
+    {
+      id: 'tab-secondary',
+      kind: 'sidechat',
+      navigation: {
+        address: 'dsh-resource://sidechat/session/session-side-browser?parent=session-main',
+      },
+    },
+  ]
   const summaries = {
-    'session-main': { displayTitle: 'Main', running: false },
+    'session-main': { displayTitle: 'Main', running: false, cwd: 'D:/work' },
   }
   const session = {
     async prompt(content, mode) {
@@ -74,12 +94,16 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     },
     sidebarRight: {
       mounted: { getSnapshot: () => 'session-main' },
-      tabsIn: () => [],
-      active: () => undefined,
+      tabsIn: () => sidebarTabs,
+      active: () => ({ id: 'tab-secondary' }),
+      focus(id) {
+        calls.focus.push(id)
+      },
       openResource(address, options) {
         calls.openResource.push({ address, options })
       },
-      registerCloseHandler() {
+      registerCloseHandler(_kind, handler) {
+        closeHandler = handler
         return () => {}
       },
     },
@@ -93,7 +117,9 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       },
     },
     uiWorkspace: {
-      async archiveSession() {},
+      async archiveSession(sessionId, options) {
+        calls.archive.push({ sessionId, options })
+      },
     },
     workspaces: {
       list: { getSnapshot: () => ({ archivedSessionIds: [] }) },
@@ -113,14 +139,20 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
         }
         return childSessionId
       },
-      async create() {
+      async create(options) {
+        calls.create.push(options)
+        summaries['session-blank-browser'] = {
+          displayTitle: '侧聊 · blank browser',
+          running: false,
+          blank: true,
+        }
         return 'session-blank-browser'
       },
       retain(target) {
         return { sessionId: target, release() {} }
       },
       binding(id) {
-        return id === 'session-main' ? { sessionId: id } : undefined
+        return typeof id === 'string' && id !== '' ? { sessionId: id } : undefined
       },
       async using(target, _options, operation) {
         return operation({
@@ -383,6 +415,139 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       mode: carry.mode,
       drafts: calls.drafts.length,
       submits: calls.submits,
+    }
+  }
+
+  window.__runSideChatSidebarE2E = async () => {
+    await fetch('/__test/reset', { method: 'POST' })
+    calls.fork.length = 0
+    calls.create.length = 0
+    calls.openResource.length = 0
+    calls.focus.length = 0
+    calls.archive.length = 0
+    calls.prompt.length = 0
+    calls.drafts.length = 0
+    calls.submits = 0
+    summaries['session-child-browser'] = {
+      displayTitle: '侧聊 · browser',
+      parentId: 'session-main',
+      running: false,
+    }
+
+    const guide = byName('sidebar.right.tab.guide.entry')
+    const injected = guide.definition.inject('session-main')
+    if (!injected.history.some((entry) => entry.sessionId === 'session-child-browser')) {
+      throw new Error('browser harness: guide did not list the child side chat')
+    }
+
+    mount('guide-branch-root', React.createElement(guide.component, {
+      t: (key) => key,
+      entryId: 'branch',
+      title: 'branch',
+      description: 'follow the main line',
+      openNew: injected.openNew,
+      openBlank: injected.openBlank,
+    }))
+    const branch = await waitFor(
+      () => document.querySelector('#guide-branch-root .dsc-guide-entry'),
+      'branch guide entry',
+    )
+    branch.click()
+    await waitFor(() => calls.fork.length === 1, 'guide fork')
+    if (calls.fork[0].sessionId !== 'session-main') {
+      throw new Error('browser harness: guide forked the wrong session')
+    }
+
+    mount('guide-blank-root', React.createElement(guide.component, {
+      t: (key) => key,
+      entryId: 'blank',
+      title: 'blank',
+      description: 'no context',
+      openNew: injected.openNew,
+      openBlank: injected.openBlank,
+      history: injected.history,
+      openHistory: injected.openHistory,
+    }))
+    const historyItem = await waitFor(
+      () => document.querySelector('#guide-blank-root .dsc-guide-history-item'),
+      'recent side chat',
+    )
+    historyItem.click()
+    await waitFor(() => calls.openResource.length === 2, 'reopen recent side chat')
+    if (!calls.openResource.at(-1).address.includes('session-child-browser')) {
+      throw new Error('browser harness: recent side chat opened the wrong resource')
+    }
+    const blank = document.querySelector('#guide-blank-root .dsc-guide-entry')
+    blank.click()
+    await waitFor(() => calls.create.length === 1, 'blank guide entry')
+    if (calls.create[0].cwd !== 'D:/work') {
+      throw new Error('browser harness: blank side chat did not inherit the workspace')
+    }
+
+    // Select ordinary page text: the document-level helper must put it into the
+    // currently active side chat, not fork another one.
+    calls.drafts.length = 0
+    const source = document.getElementById('selection-source')
+    const range = document.createRange()
+    range.selectNodeContents(source)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    const selectionButton = await waitFor(
+      () => document.querySelector('.dsc-selection'),
+      'selection helper',
+    )
+    await waitFor(() => selectionButton.style.display !== 'none', 'visible selection helper')
+    selectionButton.click()
+    await waitFor(() => calls.drafts.length === 1, 'selection draft')
+    if (!calls.focus.includes('tab-secondary')) {
+      throw new Error('browser harness: selection did not focus the active side chat')
+    }
+    if (!calls.drafts[0].options.prompt.includes('pick this passage')) {
+      throw new Error('browser harness: selection text did not reach the composer')
+    }
+
+    // Closing a side chat first offers keep/archive; only archive touches the
+    // workspace, with activity stopped explicitly.
+    closeHandler('session-main', sidebarTabs[0])
+    const keepDialog = await waitFor(
+      () => Array.from(document.querySelectorAll('.dsc-dialog')).find(
+        (card) => card.textContent.includes('close.archivePrompt'),
+      ),
+      'archive question',
+    )
+    const keep = Array.from(keepDialog.querySelectorAll('button')).find(
+      (candidate) => candidate.textContent === 'close.keep',
+    )
+    keep.click()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    if (calls.archive.length !== 0) throw new Error('browser harness: keep archived the side chat')
+
+    closeHandler('session-main', sidebarTabs[0])
+    const archiveDialog = await waitFor(
+      () => Array.from(document.querySelectorAll('.dsc-dialog')).find(
+        (card) => card.textContent.includes('close.archivePrompt'),
+      ),
+      'second archive question',
+    )
+    const archive = Array.from(archiveDialog.querySelectorAll('button')).find(
+      (candidate) => candidate.textContent === 'close.archive',
+    )
+    archive.click()
+    await waitFor(() => calls.archive.length === 1, 'archive action')
+    if (calls.archive[0].sessionId !== 'session-child-browser') {
+      throw new Error('browser harness: archived the wrong side chat')
+    }
+    if (calls.archive[0].options?.stopActivity !== true) {
+      throw new Error('browser harness: archive did not stop side-chat activity')
+    }
+    return {
+      fork: calls.fork.length,
+      create: calls.create.length,
+      openResource: calls.openResource.length,
+      focus: calls.focus,
+      archive: calls.archive,
+      drafts: calls.drafts.length,
     }
   }
 })().catch((error) => {
