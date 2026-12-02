@@ -434,6 +434,29 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       running: false,
     }
 
+    // Shift-clicking a finished turn uses the same comparison placement; a
+    // plain click keeps its existing behaviour.
+    const turnTail = byName('conversation.chat.turnTail').definition
+    const open = turnTail.inject('session-main')
+    mount('main-action-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      key: 'shift-compare',
+      seq: 9,
+      t: (key) => key,
+      mode: open.mode,
+      run: open.run,
+    }))
+    const shiftButton = await waitFor(
+      () => document.querySelector('#main-action-root .dsc-turn-action'),
+      'shift comparison action',
+    )
+    shiftButton.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await waitFor(
+      () => calls.fork.some((call) => call.atSeq === 9) && calls.openResource.some((call) => call.options?.preferNewPane === true),
+      'shift comparison fork',
+    )
+    calls.fork.length = 0
+    calls.openResource.length = 0
+
     const guide = byName('sidebar.right.tab.guide.entry')
     const injected = guide.definition.inject('session-main')
     if (!injected.history.some((entry) => entry.sessionId === 'session-child-browser')) {

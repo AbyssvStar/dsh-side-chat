@@ -67,6 +67,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Where | Action | Result |
 | --- | --- | --- |
 | Below a finished turn | `◫` | Forks at that turn and opens the side chat |
+| Below a finished turn | `Shift` + `◫` | Forks the same turn into the second pane |
 | Empty right column | “Side chat · follow the main line” | Forks the latest finished turn |
 | Empty right column | “Side chat · compare side by side” | Forks the same turn into the second pane |
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |

@@ -662,6 +662,23 @@ test('the guide capsule tells its three questions apart', async () => {
   assert.equal(blank.props['data-sidebar-right-guide-entry'], 'sidechat-blank')
 })
 
+test('shift-clicking a turn opens the comparison in the second pane', async () => {
+  const { ctx } = await loadPlugin()
+  const injected = turnTail(ctx).inject('session-parent')
+
+  const childId = await injected.run(42, { compare: true })
+  await settle()
+
+  assert.deepEqual(ctx.calls.fork, [
+    { sessionId: 'session-parent', atSeq: 42, increaseTitle: false },
+  ])
+  assert.equal(
+    ctx.calls.openResource.at(-1).address,
+    `dsh-resource://sidechat/session/${encodeURIComponent(childId)}?parent=session-parent&at=42`,
+  )
+  assert.deepEqual(ctx.calls.openResource.at(-1).options, { preferNewPane: true })
+})
+
 test('forking a turn opens a sidebar resource and never a workspace session', async () => {
   const { ctx } = await loadPlugin()
   const definition = turnTail(ctx)
@@ -670,7 +687,7 @@ test('forking a turn opens a sidebar resource and never a workspace session', as
   assert.equal(injected.mode, 'open')
   assert.equal(typeof injected.run, 'function')
 
-  const childId = await injected.run(42)
+  const childId = await injected.run(42, { compare: false })
 
   assert.deepEqual(ctx.calls.fork, [
     { sessionId: 'session-parent', atSeq: 42, increaseTitle: false },
