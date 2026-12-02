@@ -1255,6 +1255,58 @@ test('a comparison preference survives a reload and stays pair-scoped', async ()
   )
 })
 
+test('a comparison pair can switch one side chat to a different available model', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  const selections = []
+  const groups = [
+    { id: 'provider-a', name: 'Provider A', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
+  ]
+  ctx.services.modelDirectories = {
+    directoryFor(sessionId) {
+      return {
+        async load() {
+          return {
+            current: { provider: 'provider-a', model: 'model-a' },
+            groups,
+          }
+        },
+        async select(selection) {
+          selections.push({ sessionId, selection })
+          return { ok: true, value: undefined }
+        },
+      }
+    },
+  }
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  await tabSlot.definition.inject().switchModel(first)
+  assert.deepEqual(selections, [
+    { sessionId: first, selection: { provider: 'provider-a', model: 'model-b' } },
+  ], 'the selected model differs from the sibling and uses this side chat model directory')
+  assert.deepEqual(ctx.calls.prompt, [], 'switching a model sends no message')
+})
+
+test('comparison model switching fails clearly without the model service', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  await assert.rejects(tabSlot.definition.inject().switchModel(first), /modelUnavailable/)
+})
+
 test('a lone side chat does not advertise a comparison control', async () => {
   const { ctx } = await loadPlugin()
   const childId = await turnTail(ctx).inject('session-parent').run(4)

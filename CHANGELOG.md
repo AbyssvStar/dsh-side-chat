@@ -8,6 +8,7 @@
 - Label a comparison side chat distinctly so its session row remains distinguishable when both were opened within the same minute.
 - Let either side chat of a comparison pair be marked as the preferred answer without changing the session or carrying anything back.
 - Persist a comparison preference across reloads, clear it by choosing the same answer again, and scope it to that exact pair of sessions.
+- Let one side of a comparison pair switch to an available model that differs from its sibling's, using DSH's own model directory.
 
 ## 0.2.0
 

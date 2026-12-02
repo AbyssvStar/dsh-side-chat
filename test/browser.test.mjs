@@ -397,6 +397,11 @@ async function main() {
     assert.equal(parallel.state, 'done')
     assert.equal(parallel.preferred, parallel.second)
     assert.equal(parallel.preferenceState, '')
+    assert.deepEqual(parallel.modelSelection, {
+      sessionId: parallel.first,
+      selection: { provider: 'provider-a', model: 'model-b' },
+    })
+    assert.equal(parallel.modelState, 'done')
     await reloadPage(cdp)
     const restored = await evaluate(cdp, 'window.__runSideChatParallelReloadE2E()', true)
     assert.equal(restored.preferred, '')

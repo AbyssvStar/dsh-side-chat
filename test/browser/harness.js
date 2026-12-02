@@ -622,6 +622,27 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     }
     const tab = byName('sidebar.right.pane.tab')
     const tabInjected = tab.definition.inject()
+    const modelSelections = []
+    const modelGroups = [
+      { id: 'provider-a', name: 'Provider A', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
+    ]
+    const originalGet = ctx.get.bind(ctx)
+    ctx.get = (name) => {
+      if (name !== 'modelDirectories') return originalGet(name)
+      return {
+        directoryFor(sessionId) {
+          return {
+            async load() {
+              return { current: { provider: 'provider-a', model: 'model-a' }, groups: modelGroups }
+            },
+            async select(selection) {
+              modelSelections.push({ sessionId, selection })
+              return { ok: true, value: undefined }
+            },
+          }
+        },
+      }
+    }
     if (tabInjected.preferredWith(first) !== second) {
       throw new Error('browser harness: reload lost the comparison preference')
     }
@@ -679,6 +700,27 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
 
     const tab = byName('sidebar.right.pane.tab')
     const tabInjected = tab.definition.inject()
+    const modelSelections = []
+    const modelGroups = [
+      { id: 'provider-a', name: 'Provider A', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
+    ]
+    const originalGet = ctx.get.bind(ctx)
+    ctx.get = (name) => {
+      if (name !== 'modelDirectories') return originalGet(name)
+      return {
+        directoryFor(sessionId) {
+          return {
+            async load() {
+              return { current: { provider: 'provider-a', model: 'model-a' }, groups: modelGroups }
+            },
+            async select(selection) {
+              modelSelections.push({ sessionId, selection })
+              return { ok: true, value: undefined }
+            },
+          }
+        },
+      }
+    }
     mount('parallel-sibling-root', React.createElement(tab.component, {
       useResource: () => ({
         value: {
@@ -768,7 +810,19 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     if (calls.prompt.length !== 2) {
       throw new Error('browser harness: preference started another turn')
     }
-
+    const modelTrigger = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-comparison-model-control'),
+      'comparison model control',
+    )
+    modelTrigger.click()
+    await waitFor(() => modelSelections.length === 1, 'comparison model selection', 3000)
+    if (modelSelections[0].sessionId !== first || modelSelections[0].selection.model !== 'model-b') {
+      throw new Error('browser harness: comparison model switch used the wrong session or kept the sibling model')
+    }
+    await waitFor(
+      () => document.querySelector('#parallel-root .dsc-comparison-model-control')?.dataset.state === 'done',
+      'comparison model done',
+    )
     // Both mounted tabs must reflect one choice live. Picking the sibling flips
     // the first pane off without reopening it.
     const siblingPreference = await waitFor(
@@ -798,6 +852,8 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       state: document.querySelector('#parallel-root .dsc-parallel-control').dataset.state,
       preferred: tabInjected.preferredWith(first),
       preferenceState: document.querySelector('#parallel-sibling-root .dsc-preference-control').dataset.preferred,
+      modelSelection: modelSelections[0],
+      modelState: document.querySelector('#parallel-root .dsc-comparison-model-control').dataset.state,
     }
   }
 })().catch((error) => {
