@@ -1152,6 +1152,27 @@ test('a comparison pair sends one question to both side chats', async () => {
   assert.deepEqual(ctx.calls.prompt.map((call) => call.mode), ['queue', 'queue'])
 })
 
+test('a comparison pair can send a different question to each side', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  await injected.sendParallel(second, 'the second phrasing', 'the first phrasing')
+
+  assert.deepEqual(ctx.calls.prompt.map((call) => call.target), [second, first])
+  assert.deepEqual(ctx.calls.prompt.map((call) => call.content), [
+    [{ type: 'text', text: 'the second phrasing' }],
+    [{ type: 'text', text: 'the first phrasing' }],
+  ])
+  assert.deepEqual(ctx.calls.prompt.map((call) => call.mode), ['queue', 'queue'])
+})
 test('a partially delivered parallel question names the side chat that failed', async () => {
   const { ctx } = await loadPlugin()
   const first = await turnTail(ctx).inject('session-parent').run(7)

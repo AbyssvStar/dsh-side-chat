@@ -762,28 +762,43 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       () => document.querySelector('.dsc-dialog.dsc-parallel'),
       'parallel question dialog',
     )
-    const editor = dialog.querySelector('textarea')
-    if (editor === null) throw new Error('browser harness: parallel question editor missing')
-    editor.value = 'compare these two plans'
+    const modeButtons = Array.from(dialog.querySelectorAll('.dsc-parallel-mode'))
+    const separateMode = modeButtons.find((button) => button.textContent === 'parallel.separateMode')
+    if (separateMode === undefined) throw new Error('browser harness: separate-question mode missing')
+    separateMode.click()
+    const editors = Array.from(dialog.querySelectorAll('textarea'))
     const send = Array.from(dialog.querySelectorAll('.dsc-dialog-actions button')).find(
       (button) => button.textContent === 'parallel.send',
     )
+    if (editors.length !== 2) throw new Error('browser harness: separate-question editors missing')
     if (send === undefined) throw new Error('browser harness: parallel send action missing')
     send.click()
-    await waitFor(() => calls.prompt.length === 2, 'two parallel prompts', 3000)
-
+    if (calls.prompt.length !== 0) throw new Error('browser harness: an empty separate question was sent')
+    if (!dialog.querySelector('.dsc-review-error')?.textContent.includes('parallel.empty')) {
+      throw new Error('browser harness: an empty separate question was not rejected visibly')
+    }
+    editors[0].value = 'first half of the pair'
+    send.click()
+    if (calls.prompt.length !== 0) throw new Error('browser harness: only one separate question was sent')
+    if (!dialog.querySelector('.dsc-review-error')?.textContent.includes('parallel.empty')) {
+      throw new Error('browser harness: a missing sibling question was not rejected visibly')
+    }
+    editors[1].value = 'second half of the pair'
+    send.click()
+    await waitFor(() => calls.prompt.length === 2, 'two separately filled prompts', 3000)
     const targets = calls.prompt.map((call) => call.target)
     if (targets[0] !== first || targets[1] !== second) {
       throw new Error(`browser harness: parallel prompts went to ${targets.join(', ')}`)
     }
+    const contents = calls.prompt.map((call) => call.content?.[0]?.text)
+    if (contents[0] !== 'first half of the pair' || contents[1] !== 'second half of the pair') {
+      throw new Error(`browser harness: parallel prompts did not keep both questions (${contents.join(' | ')})`)
+    }
     for (const call of calls.prompt) {
       if (call.mode !== 'queue') throw new Error('browser harness: parallel prompt did not queue')
-      if (call.content?.[0]?.text !== 'compare these two plans') {
-        throw new Error('browser harness: parallel prompt changed the question')
-      }
     }
     await waitFor(
-      () => document.querySelector('#parallel-root .dsc-parallel-control')?.dataset.state === 'done',
+      () => document.querySelector('#parallel-root .dsc-parallel-control')?.dataset.state === 'separate-done',
       'parallel control done state',
     )
 

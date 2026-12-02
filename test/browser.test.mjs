@@ -396,7 +396,7 @@ async function main() {
     // own summary turn. No additional prompt may come from preview or draft.
     assert.equal(parallel.prompts, 3)
     assert.deepEqual(parallel.targets, [parallel.first, parallel.second])
-    assert.equal(parallel.state, 'done')
+    assert.equal(parallel.state, 'separate-done')
     assert.equal(parallel.preferred, parallel.second)
     assert.equal(parallel.preferenceState, '')
     assert.deepEqual(parallel.modelSelection, {
