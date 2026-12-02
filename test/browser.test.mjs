@@ -402,6 +402,11 @@ async function main() {
       selection: { provider: 'provider-a', model: 'model-b' },
     })
     assert.equal(parallel.modelState, 'done')
+    assert.equal(parallel.exportState, 'done')
+    assert.equal(parallel.exportFilename, 'dsh-side-chat-compare-session-main-latest.md')
+    assert.match(parallel.exportedMarkdown, /old answer/)
+    assert.match(parallel.exportedMarkdown, /browser conclusion/)
+    assert.match(parallel.exportedMarkdown, /parallel\.exportPreferred/)
     await reloadPage(cdp)
     const restored = await evaluate(cdp, 'window.__runSideChatParallelReloadE2E()', true)
     assert.equal(restored.preferred, '')

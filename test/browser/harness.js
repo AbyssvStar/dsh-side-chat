@@ -844,6 +844,65 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       4000,
     )
 
+    // Export is a browser-only read: capture the Blob the control hands to
+    // Chrome instead of allowing a real download, and make sure the temporary
+    // object URL is released once the anchor has been clicked.
+    const exportTrigger = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-export-control'),
+      'comparison export control',
+    )
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    const originalAnchorClick = HTMLAnchorElement.prototype.click
+    let exportedBlob
+    let exportedFilename = ''
+    const createdUrls = []
+    const revokedUrls = []
+    URL.createObjectURL = (blob) => {
+      exportedBlob = blob
+      const objectUrl = originalCreateObjectURL.call(URL, blob)
+      createdUrls.push(objectUrl)
+      return objectUrl
+    }
+    URL.revokeObjectURL = (objectUrl) => {
+      revokedUrls.push(objectUrl)
+      return originalRevokeObjectURL.call(URL, objectUrl)
+    }
+    HTMLAnchorElement.prototype.click = function click() {
+      exportedFilename = this.download
+    }
+    try {
+      exportTrigger.click()
+      await waitFor(
+        () => document.querySelector('#parallel-root .dsc-export-control')?.dataset.state === 'done',
+        'comparison export done state',
+        3000,
+      )
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL
+      URL.revokeObjectURL = originalRevokeObjectURL
+      HTMLAnchorElement.prototype.click = originalAnchorClick
+    }
+    if (exportedBlob === undefined) throw new Error('browser harness: comparison export created no Blob')
+    const exportedMarkdown = await exportedBlob.text()
+    if (exportedFilename !== 'dsh-side-chat-compare-session-main-latest.md') {
+      throw new Error(`browser harness: unexpected export filename ${exportedFilename}`)
+    }
+    if (!exportedMarkdown.includes(first) || !exportedMarkdown.includes(second)) {
+      throw new Error('browser harness: comparison export omitted a session id')
+    }
+    if (!exportedMarkdown.includes('old answer') || !exportedMarkdown.includes('browser conclusion')) {
+      throw new Error('browser harness: comparison export omitted an answer')
+    }
+    if (!exportedMarkdown.includes(`## ${second} · parallel.exportPreferred`)) {
+      throw new Error('browser harness: comparison export lost the preferred answer')
+    }
+    if (createdUrls.length !== 1 || !revokedUrls.includes(createdUrls[0])) {
+      throw new Error('browser harness: comparison export leaked its object URL')
+    }
+    if (calls.prompt.length !== 2) {
+      throw new Error('browser harness: comparison export started another turn')
+    }
     return {
       first,
       second,
@@ -854,6 +913,9 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       preferenceState: document.querySelector('#parallel-sibling-root .dsc-preference-control').dataset.preferred,
       modelSelection: modelSelections[0],
       modelState: document.querySelector('#parallel-root .dsc-comparison-model-control').dataset.state,
+      exportState: document.querySelector('#parallel-root .dsc-export-control').dataset.state,
+      exportFilename: exportedFilename,
+      exportedMarkdown,
     }
   }
 })().catch((error) => {

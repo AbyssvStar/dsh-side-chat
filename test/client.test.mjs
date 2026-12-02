@@ -1188,6 +1188,84 @@ test('a partially delivered parallel question names the side chat that failed', 
   }
 })
 
+test('a comparison pair exports both answers as Markdown through the ownership-checked read', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  handoff = (() => {
+    let reads = 0
+    return () => {
+      reads += 1
+      return {
+        status: 200,
+        body: { ok: true, text: reads === 1 ? 'first conclusion' : 'second conclusion', turn: reads },
+      }
+    }
+  })()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  injected.preferParallel(second)
+  const payload = await injected.exportComparison(first)
+
+  assert.equal(payload.filename, 'dsh-side-chat-compare-session-parent-7.md')
+  assert.match(payload.markdown, /# parallel\.exportTitle/)
+  assert.match(payload.markdown, /session-parent/)
+  assert.match(payload.markdown, new RegExp(`## ${second}(?: · parallel\\.exportPreferred)?`))
+  assert.match(payload.markdown, /first conclusion/)
+  assert.match(payload.markdown, /second conclusion/)
+  assert.deepEqual(
+    handoffs.map((url) => new URL(url, 'http://localhost').searchParams.get('child')),
+    [first, second],
+    'both answers were read through the ownership-checked handoff route',
+  )
+  assert.deepEqual(ctx.calls.prompt, [], 'export never sends a model turn')
+  assert.deepEqual(ctx.calls.draft, [], 'export never writes a draft')
+})
+
+test('an export from the latest turn names the fork point latest', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run()
+  const second = await turnTail(ctx).inject('session-parent').run()
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent` } },
+  ]
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const payload = await tabSlot.definition.inject().exportComparison(first)
+  assert.equal(payload.filename, 'dsh-side-chat-compare-session-parent-latest.md')
+  assert.match(payload.markdown, /parallel\.exportLatest/)
+  assert.doesNotMatch(payload.markdown, /undefined/)
+})
+
+test('comparison export keeps an unanswered side labelled instead of dropping it', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  handoff = (() => {
+    let reads = 0
+    return () => {
+      reads += 1
+      if (reads === 1) return { status: 200, body: { ok: true, text: '', turn: null } }
+      return { status: 200, body: { ok: true, text: 'only conclusion', turn: 2 } }
+    }
+  })()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const payload = await tabSlot.definition.inject().exportComparison(first)
+  assert.match(payload.markdown, /parallel\.exportNoAnswer/)
+  assert.match(payload.markdown, /only conclusion/)
+})
+
 test('a comparison pair keeps one preferred answer without changing either session', async () => {
   const { ctx } = await loadPlugin()
   const first = await turnTail(ctx).inject('session-parent').run(7)

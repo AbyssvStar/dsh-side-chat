@@ -9,6 +9,7 @@
 - Let either side chat of a comparison pair be marked as the preferred answer without changing the session or carrying anything back.
 - Persist a comparison preference across reloads, clear it by choosing the same answer again, and scope it to that exact pair of sessions.
 - Let one side of a comparison pair switch to an available model that differs from its sibling's, using DSH's own model directory.
+- Let a comparison pair export both last answers as one Markdown file, including the main line, fork point, and current preference, without sending a turn or changing either session.
 
 ## 0.2.0
 
