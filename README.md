@@ -26,6 +26,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **Partial failure is named.** If only one side chat accepts the turn, the plugin says which recipient failed instead of showing the pair as complete.
 - **Still distinguishable in the list.** The additional side chat opened through “compare side by side” uses a “Side chat · compare ·” title prefix, so its row is distinguishable even when both were opened in the same minute.
 - **Keep one answer.** Either tab of a pair can mark “Keep this answer” as your current preference; it survives a refresh, and clicking the same answer again clears it. It is a local comparison marker: no message, no session change, and you still choose whether to carry either answer back.
+- **Carry the preferred answer directly.** Once a side is marked, either tab offers “Carry preferred”, which asks that chosen side chat for its conclusion and opens the usual carry review. Draft, background context, and carry-and-continue remain explicit choices; without a preference the control says so instead of borrowing the other answer.
 - **Take the comparison out of the sidebar.** Either tab offers “Export comparison”, which downloads both last answers, the main line, fork point, and current preference as Markdown. It only reads: it sends no turn, writes no draft, and changes no session.
 - **Actually compare different models.** Either tab can choose “Different model”, which asks DSH's own catalog for an available route different from the sibling's. When only one route is available it says so instead of pretending to switch.
 
@@ -82,6 +83,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |
 | Inside either tab of a comparison pair | “Ask both” | Sends one question to both side chats as one turn each |
 | Inside either tab of a comparison pair | “Keep this answer” | Marks the preferred side chat of the pair without carrying it back |
+| Inside either tab of a comparison pair | “Carry preferred” | Summarises the chosen side chat and opens the carry review for confirmation |
 | Inside either tab of a comparison pair | “Different model” | Switches this side chat to an available model different from its sibling's |
 | Inside either tab of a comparison pair | “Export comparison” | Downloads both last answers as Markdown without changing either session |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |

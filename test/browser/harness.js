@@ -900,10 +900,49 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     if (createdUrls.length !== 1 || !revokedUrls.includes(createdUrls[0])) {
       throw new Error('browser harness: comparison export leaked its object URL')
     }
-    if (calls.prompt.length !== 2) {
-      throw new Error('browser harness: comparison export started another turn')
+    // The preferred carry uses the same reviewed path from either pane. It
+    // should summarise the chosen side chat, then write a draft without sending.
+    calls.drafts.length = 0
+    calls.submits = 0
+    const bridge = byName('conversation.composer.dock')
+    mount('composer-root', React.createElement(bridge.component, {
+      sessionId: 'session-main',
+      inputActions: {
+        submit() {
+          calls.submits += 1
+        },
+      },
+    }))
+    const carryPreferredTrigger = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preferred-carry-control'),
+      'preferred carry control',
+    )
+    const promptsBeforeCarry = calls.prompt.length
+    if (promptsBeforeCarry !== 2) throw new Error('browser harness: comparison export started another turn')
+    // The fixture keys its reply off the read count, so restart it before the
+    // carry has its own baseline and summary reads.
+    await fetch('/__test/reset', { method: 'POST' })
+    carryPreferredTrigger.click()
+    const preferredReview = await waitFor(
+      () => document.querySelector('.dsc-review[data-dsc-own]'),
+      'preferred carry review',
+      6000,
+    )
+    const preferredDraft = Array.from(preferredReview.querySelectorAll('.dsc-dialog-actions button')).find(
+      (button) => button.textContent === 'review.draft',
+    )
+    if (preferredDraft === undefined) throw new Error('browser harness: preferred carry draft action missing')
+    preferredDraft.click()
+    await waitFor(() => calls.drafts.length === 1, 'preferred carry draft', 3000)
+    if (calls.prompt.length !== promptsBeforeCarry + 1 || calls.prompt.at(-1).target !== second) {
+      throw new Error('browser harness: preferred carry summarised the wrong side chat')
+    }
+    if (calls.submits !== 0) throw new Error('browser harness: preferred carry sent without confirmation')
+    if (!calls.drafts[0].options.prompt.includes('browser conclusion')) {
+      throw new Error('browser harness: preferred carry used the wrong conclusion')
     }
     return {
+
       first,
       second,
       targets,
@@ -916,6 +955,9 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       exportState: document.querySelector('#parallel-root .dsc-export-control').dataset.state,
       exportFilename: exportedFilename,
       exportedMarkdown,
+      preferredCarryState: document.querySelector('#parallel-root .dsc-preferred-carry-control').dataset.state,
+      preferredCarryDrafts: calls.drafts.length,
+      preferredCarrySubmits: calls.submits,
     }
   }
 })().catch((error) => {

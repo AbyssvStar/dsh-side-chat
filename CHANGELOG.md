@@ -10,6 +10,7 @@
 - Persist a comparison preference across reloads, clear it by choosing the same answer again, and scope it to that exact pair of sessions.
 - Let one side of a comparison pair switch to an available model that differs from its sibling's, using DSH's own model directory.
 - Let a comparison pair export both last answers as one Markdown file, including the main line, fork point, and current preference, without sending a turn or changing either session.
+- Let either tab carry the preferred comparison answer through the normal editable review, so choosing a winner no longer means first switching to that pane.
 
 ## 0.2.0
 

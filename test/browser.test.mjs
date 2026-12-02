@@ -392,7 +392,9 @@ async function main() {
     assert.equal(sidebar.archive[0].options.stopActivity, true)
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
     const parallel = await evaluate(cdp, 'window.__runSideChatParallelE2E()', true)
-    assert.equal(parallel.prompts, 2)
+    // Ask-both contributes two turns; the reviewed preferred carry adds its
+    // own summary turn. No additional prompt may come from preview or draft.
+    assert.equal(parallel.prompts, 3)
     assert.deepEqual(parallel.targets, [parallel.first, parallel.second])
     assert.equal(parallel.state, 'done')
     assert.equal(parallel.preferred, parallel.second)
@@ -403,6 +405,9 @@ async function main() {
     })
     assert.equal(parallel.modelState, 'done')
     assert.equal(parallel.exportState, 'done')
+    assert.equal(parallel.preferredCarryState, 'done')
+    assert.equal(parallel.preferredCarryDrafts, 1)
+    assert.equal(parallel.preferredCarrySubmits, 0)
     assert.equal(parallel.exportFilename, 'dsh-side-chat-compare-session-main-latest.md')
     assert.match(parallel.exportedMarkdown, /old answer/)
     assert.match(parallel.exportedMarkdown, /browser conclusion/)

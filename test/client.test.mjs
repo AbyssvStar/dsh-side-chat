@@ -1292,6 +1292,52 @@ test('a comparison pair keeps one preferred answer without changing either sessi
   assert.deepEqual(ctx.calls.draft, [], 'preferring an answer writes no draft')
 })
 
+test('a preferred comparison answer carries back through review from either pane', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  // A selection inside the pane must not replace the preferred side's own
+  // conclusion when this action is used from the sibling pane.
+  globalThis.getSelection = () => ({
+    toString: () => 'unrelated selected text',
+    anchorNode: { nodeType: 3, parentElement: { closest: () => ({}) } },
+  })
+  handoff = handoffThen('old answer', 'preferred conclusion')
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  injected.preferParallel(second)
+  const pending = injected.carryPreferred(first, { inject: false })
+  const review = await waitForReview()
+  review.children[6].children[2].fire('click', {})
+  assert.equal(await pending, 'drafted')
+  assert.equal(ctx.calls.prompt.length, 1)
+  assert.equal(ctx.calls.prompt[0].target, second, 'the preferred side chat supplies the summary')
+  assert.deepEqual(ctx.calls.prompt[0].content, [{ type: 'text', text: 'carry.summaryPrompt' }])
+  assert.equal(sink.drafts.length, 1)
+  assert.equal(sink.drafts[0].options.prompt, `侧聊的结论：\n\npreferred conclusion`)
+})
+
+test('preferred carry fails clearly when the pair has no choice', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  await assert.rejects(tabSlot.definition.inject().carryPreferred(first), /parallel\.noPreferred/)
+  assert.deepEqual(ctx.calls.prompt, [], 'nothing is sent without a preferred side chat')
+  assert.deepEqual(ctx.calls.draft, [])
+})
 test('a comparison preference survives a reload and stays pair-scoped', async () => {
   const firstLoad = await loadPlugin()
   const first = await turnTail(firstLoad.ctx).inject('session-parent').run(7)
