@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a real headless Chrome smoke harness for consultation, forking, carry review, and carry-and-continue.
+
 ## 0.2.0
 
 - Add an editable carry-back review before changing the main line.

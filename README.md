@@ -127,9 +127,12 @@ The script asserts that each seam still exists in the installed DSH and names th
 
 ```sh
 npm test
+npm run test:browser
 ```
 
-Neither suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. This catches contract and state-machine regressions, but not real browser layout, React lifecycle, or editor behavior.
+`npm run test:browser` launches an installed Chrome or Edge with an isolated profile and a loopback fixture server. It loads React 18 and the shipped `lib/client.js` into a real DOM; set `CHROME_PATH` when the browser is not in a conventional location. The first path covers consultation, forking, carry review, and “carry and continue”. Failures write a screenshot to `.tmp/browser-e2e.png`.
+
+Neither default suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. The browser path complements those with real React lifecycle and DOM events; it still does not reproduce the full DSH layout.
 
 ## Documents
 

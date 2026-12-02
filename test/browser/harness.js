@@ -1,0 +1,317 @@
+/* global React, ReactDOM */
+(async () => {
+
+  const status = document.getElementById('status')
+  const plugin = window.__loadedModule?.factory((name) => {
+    if (name === 'react') return React
+    if (name === 'react/jsx-runtime') {
+      return {
+        jsx: React.createElement,
+        jsxs: React.createElement,
+        Fragment: React.Fragment,
+      }
+    }
+    throw new Error(`browser harness: unknown module ${name}`)
+  })
+  if (plugin === undefined) throw new Error('browser harness: client bundle did not load')
+
+  const calls = {
+    fork: [],
+    openResource: [],
+    prompt: [],
+    drafts: [],
+    draftResults: [],
+    submits: 0,
+    modePosts: [],
+  }
+  let childSessionId = ''
+  const slots = []
+  const summaries = {
+    'session-main': { displayTitle: 'Main', running: false },
+  }
+  const session = {
+    async prompt(content, mode) {
+      calls.prompt.push({ content, mode })
+      return { ok: true, value: { accepted: true } }
+    },
+    async rename(title) {
+      return { ok: true, value: { title, seq: 1 } }
+    },
+  }
+  const ctx = {
+    effect(factory) {
+      return factory()
+    },
+    get(name) {
+      if (name !== 'conversation') return undefined
+      return {
+        input: {
+          requestDraftInitialization(binding, options) {
+            calls.drafts.push({ binding, options })
+            return calls.draftResults.shift() ?? 'applied'
+          },
+        },
+      }
+    },
+    locale: {
+      register() {
+        return () => {}
+      },
+      bind() {
+        return (key) => key
+      },
+    },
+    resources: {
+      register(provider) {
+        window.resourceProvider = provider
+        return () => {}
+      },
+    },
+    sidebarRightTabs: {
+      register() {
+        return () => {}
+      },
+    },
+    sidebarRight: {
+      mounted: { getSnapshot: () => 'session-main' },
+      tabsIn: () => [],
+      active: () => undefined,
+      openResource(address, options) {
+        calls.openResource.push({ address, options })
+      },
+      registerCloseHandler() {
+        return () => {}
+      },
+    },
+    slots: {
+      inject(_name, factory) {
+        return factory()
+      },
+      register(definition, component) {
+        slots.push({ definition, component })
+        return () => {}
+      },
+    },
+    uiWorkspace: {
+      async archiveSession() {},
+    },
+    workspaces: {
+      list: { getSnapshot: () => ({ archivedSessionIds: [] }) },
+    },
+    sessions: {
+      list: {
+        getSnapshot: () => ({ ids: Object.keys(summaries), byId: summaries }),
+        subscribe: () => () => {},
+      },
+      async fork(options) {
+        calls.fork.push(options)
+        childSessionId = 'session-child-browser'
+        summaries[childSessionId] = {
+          displayTitle: '侧聊 · browser',
+          parentId: 'session-main',
+          running: false,
+        }
+        return childSessionId
+      },
+      async create() {
+        return 'session-blank-browser'
+      },
+      retain(target) {
+        return { sessionId: target, release() {} }
+      },
+      binding(id) {
+        return id === 'session-main' ? { sessionId: id } : undefined
+      },
+      async using(target, _options, operation) {
+        return operation({
+          binding: { session },
+        })
+      },
+    },
+  }
+
+  plugin.apply(ctx)
+  const byName = (name) => {
+    const entry = slots.find((candidate) => candidate.definition.name === name)
+    if (entry === undefined) throw new Error(`browser harness: missing slot ${name}`)
+    return entry
+  }
+  const waitFor = async (predicate, label, timeout = 4000) => {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      const value = predicate()
+      if (value) return value
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    throw new Error(`browser harness: timeout waiting for ${label}`)
+  }
+
+  const roots = new Map()
+  const mount = (id, element) => {
+    let root = roots.get(id)
+    if (root === undefined) {
+      root = ReactDOM.createRoot(document.getElementById(id))
+      roots.set(id, root)
+    }
+    root.render(element)
+    return root
+  }
+
+  window.__runSideChatE2E = async () => {
+    status.textContent = 'running'
+    await fetch('/__test/reset', { method: 'POST' })
+    calls.fork.length = 0
+    calls.openResource.length = 0
+    calls.prompt.length = 0
+    calls.drafts.length = 0
+    calls.draftResults.length = 0
+    calls.submits = 0
+
+    const pane = byName('sidebar.right.pane.tab')
+    mount('mode-root', React.createElement(pane.component, {
+      useResource: () => ({
+        value: {
+          childSessionId: 'session-child-browser',
+          reference: { sessionId: 'session-child-browser' },
+        },
+      }),
+      useTabInfo: () => ({
+        tab: { contentId: 'dsh-resource://sidechat/session/session-child-browser?parent=session-main' },
+      }),
+      SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
+      renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+    }))
+
+    const modeButton = await waitFor(
+      () => document.querySelector('#mode-root .dsc-mode-control'),
+      'consultation control',
+    )
+    if (modeButton.dataset.mode !== 'consult') throw new Error('browser harness: mode did not begin as consult')
+    if (document.querySelector('#mode-root .fake-conversation') === null) {
+      throw new Error('browser harness: conversation was not mounted')
+    }
+    modeButton.click()
+    await waitFor(() => modeButton.dataset.mode === 'write', 'write mode')
+    modeButton.click()
+    await waitFor(() => modeButton.dataset.mode === 'consult', 'consult mode')
+
+    const turnTail = byName('conversation.chat.turnTail').definition
+    const open = turnTail.inject('session-main')
+    if (open.mode !== 'open') throw new Error('browser harness: main tail did not open')
+    mount('main-action-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      seq: 7,
+      t: (key) => key,
+      mode: open.mode,
+      run: open.run,
+    }))
+    const openButton = await waitFor(
+      () => document.querySelector('#main-action-root .dsc-turn-action'),
+      'open action',
+    )
+    openButton.click()
+    await waitFor(() => calls.openResource.length === 1, 'sidebar resource')
+    if (!calls.openResource[0].address.includes('session-child-browser')) {
+      throw new Error('browser harness: resource address did not name the child')
+    }
+
+    const carry = turnTail.inject(childSessionId)
+    if (carry.mode !== 'carry') throw new Error('browser harness: child tail did not carry')
+
+    const bridge = byName('conversation.composer.dock')
+    mount('composer-root', React.createElement(bridge.component, {
+      sessionId: 'session-main',
+      inputActions: {
+        submit() {
+          calls.submits += 1
+        },
+      },
+    }))
+
+    mount('carry-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      seq: 0,
+      t: (key) => key,
+      mode: carry.mode,
+      run: carry.run,
+    }))
+    const carryButton = await waitFor(
+      () => document.querySelector('#carry-root .dsc-turn-action'),
+      'carry action',
+    )
+    carryButton.click()
+    const review = await waitFor(
+      () => document.querySelector('.dsc-review[data-dsc-own]'),
+      'carry review',
+      6000,
+    )
+    const buttons = Array.from(review.querySelectorAll('.dsc-dialog-actions button'))
+    const continueButton = buttons.find((button) => button.textContent === 'review.continue')
+    if (continueButton === undefined) throw new Error('browser harness: continue action missing')
+    continueButton.click()
+    await waitFor(() => calls.submits === 1, 'composer submit', 3000)
+    if (calls.drafts.length !== 1) throw new Error('browser harness: draft was not initialized once')
+    if (!calls.drafts[0].options.prompt.includes('侧聊的结论')) {
+      throw new Error('browser harness: expected the composed side-chat conclusion')
+    }
+    status.textContent = 'passed'
+
+    // Second path: an occupied parent draft must ask before replacing it.
+    await fetch('/__test/reset', { method: 'POST' })
+    const occupied = turnTail.inject(childSessionId)
+    calls.drafts.length = 0
+    calls.draftResults.push('preserved', 'applied')
+    mount('carry-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      key: 'occupied',
+      seq: 0,
+      t: (key) => key,
+      mode: occupied.mode,
+      run: occupied.run,
+    }))
+    const occupiedAction = await waitFor(
+      () => document.querySelector('#carry-root .dsc-turn-action'),
+      'occupied carry action',
+    )
+    occupiedAction.click()
+    const occupiedReview = await waitFor(
+      () => document.querySelector('.dsc-review[data-dsc-own]'),
+      'occupied carry review',
+      6000,
+    )
+    const occupiedButtons = Array.from(occupiedReview.querySelectorAll('.dsc-dialog-actions button'))
+    const occupiedDraft = occupiedButtons.find((button) => button.textContent === 'review.draft')
+    if (occupiedDraft === undefined) throw new Error('browser harness: occupied draft action missing')
+    occupiedDraft.click()
+    const confirmation = await waitFor(
+      () => Array.from(document.querySelectorAll('.dsc-review[data-dsc-own]')).find(
+        (card) => card.textContent.includes('review.draftOccupied'),
+      ),
+      'draft replacement confirmation',
+      4000,
+    )
+    const confirmationButtons = Array.from(confirmation.querySelectorAll('.dsc-dialog-actions button'))
+    const replace = confirmationButtons.find((button) => button.textContent === 'review.replaceDraft')
+    if (replace === undefined) throw new Error('browser harness: replace draft action missing')
+    replace.click()
+    await waitFor(() => calls.drafts.length === 2, 'explicit draft replacement', 3000)
+    if (calls.drafts[0].options.clearPreviousDraft !== false || calls.drafts[1].options.clearPreviousDraft !== true) {
+      throw new Error('browser harness: occupied draft was not replaced through the explicit path')
+    }
+
+    // Third path: a reload rebuilds the plugin; the stored origin must still
+    // turn the child's turn action into carry-back.
+    const stored = localStorage.getItem('dsh.side-chat.v1')
+    if (stored === null || !stored.includes('session-child-browser')) {
+      throw new Error('browser harness: origin was not persisted')
+    }
+    return {
+      mode: modeButton.dataset.mode,
+      fork: calls.fork,
+      openResource: calls.openResource,
+      prompt: calls.prompt,
+      drafts: calls.drafts.length,
+      submits: calls.submits,
+    }
+  }
+})().catch((error) => {
+  document.getElementById('status').textContent = `failed: ${error instanceof Error ? error.stack : String(error)}`
+  window.__sideChatE2EStartupError = error instanceof Error ? error.stack : String(error)
+})

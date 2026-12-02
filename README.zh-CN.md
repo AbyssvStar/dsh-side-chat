@@ -127,9 +127,12 @@ npm run check    # 等价于 node scripts/check-dsh-compat.mjs <dsh 根目录>
 
 ```sh
 npm test
+npm run test:browser
 ```
 
-两个测试套件均不需要浏览器：`test/client.test.mjs` 在桩运行时中执行真实的 `lib/client.js`，`test/host.test.mjs` 驱动两条路由与日志扫描。它们能抓住契约与状态机回归，但还不能验证真实浏览器布局、React 生命周期或编辑器交互。
+`npm run test:browser` 会用隔离 profile 启动本机 Chrome 或 Edge，并通过 loopback 夹具加载 React 18 与真实 `lib/client.js`。浏览器不在常见安装位置时设置 `CHROME_PATH`。当前首条路径覆盖咨询模式、fork、带回预览与“带回并继续”。失败时截图写入 `.tmp/browser-e2e.png`。
+
+默认的两个测试套件不需要浏览器：`test/client.test.mjs` 在桩运行时中执行真实的 `lib/client.js`，`test/host.test.mjs` 驱动两条路由与日志扫描。浏览器路径补上真实 React 生命周期与 DOM 事件，但仍不等于完整 DSH 页面布局。
 
 ## 许可证
 
