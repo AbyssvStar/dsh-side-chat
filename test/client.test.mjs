@@ -1176,6 +1176,29 @@ test('a partially delivered parallel question names the side chat that failed', 
   }
 })
 
+test('a comparison pair keeps one preferred answer without changing either session', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.openTabs = [
+    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
+    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+  ]
+
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  assert.equal(injected.preferredWith(first), '')
+  injected.preferParallel(first)
+  assert.equal(injected.preferredWith(first), first)
+  assert.equal(injected.preferredWith(second), first)
+  injected.preferParallel(second)
+  assert.equal(injected.preferredWith(first), second)
+  assert.equal(injected.preferredWith(second), second)
+  assert.deepEqual(ctx.calls.prompt, [], 'preferring an answer sends nothing')
+  assert.deepEqual(ctx.calls.draft, [], 'preferring an answer writes no draft')
+})
+
 test('a lone side chat does not advertise a comparison control', async () => {
   const { ctx } = await loadPlugin()
   const childId = await turnTail(ctx).inject('session-parent').run(4)
@@ -1185,7 +1208,10 @@ test('a lone side chat does not advertise a comparison control', async () => {
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
-  assert.equal(tabSlot.definition.inject().parallelWith(childId), '')
+  const injected = tabSlot.definition.inject()
+  assert.equal(injected.parallelWith(childId), '')
+  assert.equal(injected.preferredWith(childId), '')
+  assert.throws(() => injected.preferParallel(childId), /comparison partner/)
 })
 
 test('the side-chat tab exposes a consultation control for the selected child only', async () => {

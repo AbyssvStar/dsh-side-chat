@@ -629,6 +629,20 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
 
     const tab = byName('sidebar.right.pane.tab')
     const tabInjected = tab.definition.inject()
+    mount('parallel-sibling-root', React.createElement(tab.component, {
+      useResource: () => ({
+        value: {
+          childSessionId: second,
+          reference: { sessionId: second },
+        },
+      }),
+      useTabInfo: () => ({
+        tab: { contentId: `dsh-resource://sidechat/session/${second}?parent=session-main` },
+      }),
+      SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
+      renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      ...tabInjected,
+    }))
     mount('parallel-root', React.createElement(tab.component, {
       useResource: () => ({
         value: {
@@ -680,12 +694,60 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       () => document.querySelector('#parallel-root .dsc-parallel-control')?.dataset.state === 'done',
       'parallel control done state',
     )
+
+    // Preference is local comparison state: picking this side chat flips its
+    // badge, and the sibling reflects the same single choice when opened.
+    const preference = await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preference-control'),
+      'preference control',
+    )
+    if (tabInjected.preferredWith(first) !== '') {
+      throw new Error('browser harness: a new pair started already preferred')
+    }
+    preference.click()
+    await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preference-control')?.dataset.preferred !== undefined,
+      'preference selected state',
+    )
+    if (tabInjected.preferredWith(first) !== first) {
+      throw new Error('browser harness: preference did not select the current side chat')
+    }
+    if (tabInjected.preferredWith(second) !== first) {
+      throw new Error('browser harness: preference did not propagate to the sibling')
+    }
+    if (calls.prompt.length !== 2) {
+      throw new Error('browser harness: preference started another turn')
+    }
+
+    // Both mounted tabs must reflect one choice live. Picking the sibling flips
+    // the first pane off without reopening it.
+    const siblingPreference = await waitFor(
+      () => document.querySelector('#parallel-sibling-root .dsc-preference-control'),
+      'sibling preference control',
+    )
+    if (siblingPreference.dataset.preferred !== undefined) {
+      throw new Error('browser harness: the sibling started already preferred')
+    }
+    siblingPreference.click()
+    await waitFor(
+      () => document.querySelector('#parallel-sibling-root .dsc-preference-control')?.dataset.preferred !== undefined,
+      'sibling preference selected',
+      4000,
+    )
+    await waitFor(
+      () => document.querySelector('#parallel-root .dsc-preference-control')?.dataset.preferred === undefined,
+      'sibling preference cleared the first pane',
+      4000,
+    )
+
     return {
       first,
       second,
       targets,
       prompts: calls.prompt.length,
       state: document.querySelector('#parallel-root .dsc-parallel-control').dataset.state,
+      preferred: tabInjected.preferredWith(first),
+      preferenceState: document.querySelector('#parallel-sibling-root .dsc-preference-control').dataset.preferred,
     }
   }
 })().catch((error) => {

@@ -394,6 +394,8 @@ async function main() {
     assert.equal(parallel.prompts, 2)
     assert.deepEqual(parallel.targets, [parallel.first, parallel.second])
     assert.equal(parallel.state, 'done')
+    assert.equal(parallel.preferred, parallel.second)
+    assert.equal(parallel.preferenceState, '')
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
     console.log('ok  browser harness: guide entries, selection, close lifecycle, and parallel send passed in Chrome')
   } catch (error) {

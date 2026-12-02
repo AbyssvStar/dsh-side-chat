@@ -25,6 +25,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **One question, two turns.** Once a second side chat is open from the same turn, either tab offers “Ask both”: write the question once, and each side chat runs its own turn while the main line stays untouched. Both still carry back independently, so you can pick the better answer.
 - **Partial failure is named.** If only one side chat accepts the turn, the plugin says which recipient failed instead of showing the pair as complete.
 - **Still distinguishable in the list.** The additional side chat opened through “compare side by side” uses a “Side chat · compare ·” title prefix, so its row is distinguishable even when both were opened in the same minute.
+- **Keep one answer.** Either tab of a pair can mark “Keep this answer” as your current preference. It is a local comparison marker: no message, no session change, and you still choose whether to carry either answer back.
 
 ### Carrying back
 
@@ -78,6 +79,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Empty right column | “Side chat · compare side by side” | Forks the same turn into the second pane |
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |
 | Inside either tab of a comparison pair | “Ask both” | Sends one question to both side chats as one turn each |
+| Inside either tab of a comparison pair | “Keep this answer” | Marks the preferred side chat of the pair without carrying it back |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |
 | After closing a side-chat tab | Card: archive / keep | Archives the session or leaves it in place |

@@ -6,6 +6,7 @@
 - Add a compare-side-by-side guide entry that opens a second fork in the other right-sidebar pane when space allows.
 - Add “Ask both” to a comparison pair: one question becomes one independent turn in each side chat, with partial-send failures attributed to the recipient.
 - Label a comparison side chat distinctly so its session row remains distinguishable when both were opened within the same minute.
+- Let either side chat of a comparison pair be marked as the preferred answer without changing the session or carrying anything back.
 
 ## 0.2.0
 
