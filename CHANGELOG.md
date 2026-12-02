@@ -5,6 +5,7 @@
 - Add a real headless Chrome smoke harness for consultation, forking, carry review, and carry-and-continue.
 - Add a compare-side-by-side guide entry that opens a second fork in the other right-sidebar pane when space allows.
 - Add “Ask both” to a comparison pair: one question becomes one independent turn in each side chat, with partial-send failures attributed to the recipient.
+- Label a comparison side chat distinctly so its session row remains distinguishable when both were opened within the same minute.
 
 ## 0.2.0
 

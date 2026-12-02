@@ -24,6 +24,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 - **One question, two turns.** Once a second side chat is open from the same turn, either tab offers “Ask both”: write the question once, and each side chat runs its own turn while the main line stays untouched. Both still carry back independently, so you can pick the better answer.
 - **Partial failure is named.** If only one side chat accepts the turn, the plugin says which recipient failed instead of showing the pair as complete.
+- **Still distinguishable in the list.** The additional side chat opened through “compare side by side” uses a “Side chat · compare ·” title prefix, so its row is distinguishable even when both were opened in the same minute.
 
 ### Carrying back
 

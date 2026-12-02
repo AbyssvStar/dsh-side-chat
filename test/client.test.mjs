@@ -1288,6 +1288,24 @@ test('a fresh side chat is renamed so its row can be told apart', async () => {
   assert.match(ctx.calls.rename[0].title, /\d{2}-\d{2} \d{2}:\d{2}$/)
 })
 
+test('a comparison pair has distinguishable rows even within one minute', async () => {
+  const { ctx } = await loadPlugin()
+
+  const first = await turnTail(ctx).inject('session-parent').run(3)
+  const second = await turnTail(ctx).inject('session-parent').run(3)
+  await settle()
+
+  assert.equal(ctx.calls.rename.length, 2)
+  const titles = ctx.calls.rename.map((call) => call.title)
+  assert.deepEqual(
+    titles.map((title) => title.replace(/\d{2}-\d{2} \d{2}:\d{2}$/, '')),
+    ['chat.prefix', 'chat.parallelPrefix'],
+    'the first side chat keeps its default prefix and the additional comparison side chat is distinguishable',
+  )
+  assert.equal(ctx.calls.rename[0].sessionId, first)
+  assert.equal(ctx.calls.rename[1].sessionId, second)
+})
+
 test('closing a side chat asks in the sidebar, then archives it', async () => {
   const { ctx } = await loadPlugin()
   ctx.closeHandlers.sidechat('session-parent', {
