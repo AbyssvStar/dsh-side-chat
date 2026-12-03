@@ -33,6 +33,9 @@ let requests = []
 /** localStorage entries the next load should find already written. */
 let seedStorage = undefined
 
+/** Hook calls the fake React saw since the last reset, in order. */
+let hookCalls = []
+
 /**
  * A DOM element double that records listeners and children.
  *
@@ -138,10 +141,22 @@ async function loadPlugin() {
   assert.equal(loads.length, 1, 'bundle must register exactly one module')
   const [definition] = loads
   const react = {
-    useState: (value) => [value, () => {}],
-    useCallback: (fn) => fn,
-    useEffect: (effect) => { return effect() },
-    useSyncExternalStore: (_subscribe, read) => read(),
+    useState: (value) => {
+      hookCalls.push('useState')
+      return [value, () => {}]
+    },
+    useCallback: (fn) => {
+      hookCalls.push('useCallback')
+      return fn
+    },
+    useEffect: (effect) => {
+      hookCalls.push('useEffect')
+      return effect()
+    },
+    useSyncExternalStore: (_subscribe, read) => {
+      hookCalls.push('useSyncExternalStore')
+      return read()
+    },
     createElement: () => null,
   }
   const jsxRuntime = {
@@ -284,7 +299,7 @@ function createContext() {
             {
               id: `tab-${nextId}`,
               kind: 'sidechat',
-              navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=${options.sessionId}&at=${options.atSeq}` },
+              contentId: `dsh-resource://sidechat/session/${childId}?parent=${options.sessionId}&at=${options.atSeq}`,
             },
           ]
         }
@@ -540,7 +555,7 @@ test('a highlighted passage lands in the open side chat composer', async () => {
     {
       id: 'tab-1',
       kind: 'sidechat',
-      navigation: { address: 'dsh-resource://sidechat/session/session-child-1?parent=session-parent&at=7' },
+      contentId: 'dsh-resource://sidechat/session/session-child-1?parent=session-parent&at=7',
     },
   ]
   ctx.activeTab = { id: 'tab-1' }
@@ -1093,7 +1108,7 @@ test('the tab title follows the catalog display title and running state', async 
   }
   const element = title.component({
     ...title.definition.inject(),
-    useTabInfo: () => ({ tab: { title: 'Side chat', navigation: { address: 'dsh-resource://sidechat/session/session-child-7' } } }),
+    useTabInfo: () => ({ tab: { title: 'Side chat', contentId: 'dsh-resource://sidechat/session/session-child-7' } }),
   })
   assert.match(element.props.className, /dsc-title-running/)
   assert.equal(element.props.children[1].props.children, '侧聊 · 实时标题')
@@ -1144,9 +1159,11 @@ test('a comparison pair sends one question to both side chats', async () => {
   const first = await turnTail(ctx).inject('session-parent').run(7)
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
+  // Host `tabsIn` returns bare TabRecords: the address lives in `contentId`,
+  // there is no `navigation` field. Pairing must not depend on one.
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1176,8 +1193,8 @@ test('a comparison pair can send a different question to each side', async () =>
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1197,8 +1214,8 @@ test('a partially delivered parallel question names the side chat that failed', 
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
 
   const original = ctx.ctx.sessions.using
@@ -1233,8 +1250,8 @@ test('a comparison pair exports both answers as Markdown through the ownership-c
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   handoff = (() => {
     let reads = 0
@@ -1272,8 +1289,8 @@ test('an export from the latest turn names the fork point latest', async () => {
   const second = await turnTail(ctx).inject('session-parent').run()
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent` },
   ]
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
   const payload = await tabSlot.definition.inject().exportComparison(first)
@@ -1288,8 +1305,8 @@ test('comparison export keeps an unanswered side labelled instead of dropping it
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   handoff = (() => {
     let reads = 0
@@ -1311,8 +1328,8 @@ test('a comparison pair keeps one preferred answer without changing either sessi
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1339,8 +1356,8 @@ test('a preferred comparison answer carries back through review from either pane
   ctx.mountedSession = 'session-parent'
   ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   // A selection inside the pane must not replace the preferred side's own
   // conclusion when this action is used from the sibling pane.
@@ -1369,8 +1386,8 @@ test('preferred carry fails clearly when the pair has no choice', async () => {
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
   await assert.rejects(tabSlot.definition.inject().carryPreferred(first), /parallel\.noPreferred/)
@@ -1383,8 +1400,8 @@ test('a comparison preference survives a reload and stays pair-scoped', async ()
   const second = await turnTail(firstLoad.ctx).inject('session-parent').run(7)
   firstLoad.ctx.mountedSession = 'session-parent'
   firstLoad.ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   const firstSlot = firstLoad.ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
   firstSlot.definition.inject().preferParallel(first)
@@ -1396,8 +1413,8 @@ test('a comparison preference survives a reload and stays pair-scoped', async ()
   const reloaded = await loadPlugin()
   reloaded.ctx.mountedSession = 'session-parent'
   reloaded.ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   const reloadedSlot = reloaded.ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
   assert.equal(reloadedSlot.definition.inject().preferredWith(first), first)
@@ -1408,8 +1425,8 @@ test('a comparison preference survives a reload and stays pair-scoped', async ()
   const otherFirst = await turnTail(reloaded.ctx).inject('session-other').run(7)
   const otherSecond = await turnTail(reloaded.ctx).inject('session-other').run(7)
   reloaded.ctx.openTabs = [
-    { id: 'tab-3', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${otherFirst}?parent=session-other&at=7` } },
-    { id: 'tab-4', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${otherSecond}?parent=session-other&at=7` } },
+    { id: 'tab-3', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${otherFirst}?parent=session-other&at=7` },
+    { id: 'tab-4', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${otherSecond}?parent=session-other&at=7` },
   ]
   assert.equal(
     reloadedSlot.definition.inject().preferredWith(otherFirst),
@@ -1424,8 +1441,8 @@ test('a comparison pair can switch one side chat to a different available model'
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
   const selections = []
   const groups = [
@@ -1462,8 +1479,8 @@ test('comparison model switching fails clearly without the model service', async
   const second = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` } },
-    { id: 'tab-2', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${first}?parent=session-parent&at=7` },
+    { id: 'tab-2', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${second}?parent=session-parent&at=7` },
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1475,7 +1492,7 @@ test('a lone side chat does not advertise a comparison control', async () => {
   const childId = await turnTail(ctx).inject('session-parent').run(4)
   ctx.mountedSession = 'session-parent'
   ctx.openTabs = [
-    { id: 'tab-1', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=session-parent&at=4` } },
+    { id: 'tab-1', kind: 'sidechat', contentId: `dsh-resource://sidechat/session/${childId}?parent=session-parent&at=4` },
   ]
 
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
@@ -1488,15 +1505,82 @@ test('a lone side chat does not advertise a comparison control', async () => {
 test('the side-chat tab exposes a consultation control for the selected child only', async () => {
   const { ctx } = await loadPlugin()
   const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const t = (key) => `T:${key}`
   const element = tabSlot.component({
     useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
     useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
     SessionProvider: () => null,
     renderSlot: () => null,
+    t,
   })
   assert.equal(element.props.children[0].props.className, 'dsc-tab-toolbar')
   assert.equal(element.props.children[0].props.children[0].type.name, 'SideChatModeControl')
   assert.equal(element.props.children[0].props.children[0].props.sessionId, 'session-child-1')
+
+  const control = element.props.children[0].props.children[0]
+  assert.equal(control.props.t, t, 'the locale lookup reaches the access control')
+  const button = control.type(control.props)
+  assert.equal(button.props.title, 'T:mode.consultHint', 'the hint is translated, not a raw namespace key')
+  assert.equal(
+    button.props.children[1].props.children,
+    'T:mode.consult',
+    'the badge is translated, not a hardcoded "sideChat:" prefix',
+  )
+})
+
+test('the side-chat tab keeps its hook order when a lone chat joins a pair', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const props = {
+    useResource: () => ({ value: { childSessionId: 'session-child-1', reference: {} } }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+    parallelWith: () => '',
+    parallelKey: () => '',
+  }
+
+  hookCalls = []
+  tabSlot.component(props)
+  const lone = hookCalls.length
+
+  // The same mounted tab learns about its sibling later: a conditional hook
+  // here would change the hook count between renders and blank the pane.
+  props.parallelWith = () => 'session-sibling'
+  props.parallelKey = () => 'pair|session-child-1|session-sibling'
+  hookCalls = []
+  tabSlot.component(props)
+
+  assert.ok(lone > 0, 'the preference hook runs even for a lone side chat')
+  assert.equal(hookCalls.length, lone, 'joining a pair must not change the number of hooks')
+})
+
+test('the side-chat tab keeps its hook order while its resource is missing', async () => {
+  const { ctx } = await loadPlugin()
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  let value
+  const props = {
+    useResource: () => ({ value }),
+    useTabInfo: () => ({ tab: { contentId: 'dsh-resource://sidechat/session/session-child-1' } }),
+    SessionProvider: () => null,
+    renderSlot: () => null,
+    parallelWith: () => '',
+    parallelKey: () => '',
+  }
+
+  // Opening a second pane re-claims the resource: this tab renders once with no
+  // value, then again with one. An early return before the hooks would change
+  // the hook count and crash the body (React #310).
+  hookCalls = []
+  assert.equal(tabSlot.component(props), null)
+  const loading = hookCalls.length
+
+  value = { childSessionId: 'session-child-1', reference: {} }
+  hookCalls = []
+  tabSlot.component(props)
+
+  assert.ok(loading > 0, 'hooks run even while the resource is missing')
+  assert.equal(hookCalls.length, loading, 'a resource that appears later must not add hooks')
 })
 
 test('the side-chat tab keeps the access control outside the embedded conversation', async () => {
@@ -1652,7 +1736,7 @@ test('a second close replaces the question instead of stacking one on top', asyn
   const close = (childId) =>
     ctx.closeHandlers.sidechat('session-parent', {
       id: `tab-${childId}`,
-      navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=session-parent` },
+      contentId: `dsh-resource://sidechat/session/${childId}?parent=session-parent`,
     })
 
   close('session-child-1')

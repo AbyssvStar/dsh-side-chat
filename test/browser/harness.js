@@ -35,16 +35,12 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     {
       id: 'tab-child',
       kind: 'sidechat',
-      navigation: {
-        address: 'dsh-resource://sidechat/session/session-child-browser?parent=session-main',
-      },
+      contentId: 'dsh-resource://sidechat/session/session-child-browser?parent=session-main',
     },
     {
       id: 'tab-secondary',
       kind: 'sidechat',
-      navigation: {
-        address: 'dsh-resource://sidechat/session/session-side-browser?parent=session-main',
-      },
+      contentId: 'dsh-resource://sidechat/session/session-side-browser?parent=session-main',
     },
   ]
   let sidebarTabs = staticSidebarTabs
@@ -608,12 +604,12 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       {
         id: 'parallel-first',
         kind: 'sidechat',
-        navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-main` },
+        contentId: `dsh-resource://sidechat/session/${first}?parent=session-main`,
       },
       {
         id: 'parallel-second',
         kind: 'sidechat',
-        navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-main` },
+        contentId: `dsh-resource://sidechat/session/${second}?parent=session-main`,
       },
     ]
     const stored = localStorage.getItem('dsh.side-chat.prefer.v1')
@@ -689,12 +685,12 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       {
         id: 'parallel-first',
         kind: 'sidechat',
-        navigation: { address: `dsh-resource://sidechat/session/${first}?parent=session-main` },
+        contentId: `dsh-resource://sidechat/session/${first}?parent=session-main`,
       },
       {
         id: 'parallel-second',
         kind: 'sidechat',
-        navigation: { address: `dsh-resource://sidechat/session/${second}?parent=session-main` },
+        contentId: `dsh-resource://sidechat/session/${second}?parent=session-main`,
       },
     ]
 
