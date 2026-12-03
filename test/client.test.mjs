@@ -526,6 +526,12 @@ test('the stylesheet hides the widget even without the inline display', async ()
   assert.match(rule.textContent, /\.dsc-selection\[hidden\] \{\s*display: none;?\s*\}/)
 })
 
+test('the comparison toolbar wraps instead of overflowing a narrow sidebar', async () => {
+  await loadPlugin()
+  const style = globalThis.document.head.children.find((element) => element.id === 'dsh-side-chat-styles')
+  assert.ok(style !== undefined, 'styles are mounted')
+  assert.match(style.textContent, /\.dsc-tab-toolbar \{[\s\S]*?flex-wrap: wrap;[\s\S]*?\}/)
+})
 test('a highlighted passage lands in the open side chat composer', async () => {
   const { ctx } = await loadPlugin()
   const sink = installConversation(ctx)
@@ -842,6 +848,18 @@ test('a side chat with a null fork point survives a reload', async () => {
   assert.equal(turnTail(reloaded.ctx).inject('session-child-1').mode, 'carry')
 })
 
+test('a 0.2 origin map remains readable when 0.3 adds comparison state', async () => {
+  seedStorage = {
+    'dsh.side-chat.v1': JSON.stringify({
+      'session-old-child': { parentSessionId: 'session-old-parent', atSeq: 42 },
+      'session-old-latest': { parentSessionId: 'session-old-parent', atSeq: null },
+    }),
+  }
+  const { ctx } = await loadPlugin()
+  assert.equal(turnTail(ctx).inject('session-old-child').mode, 'carry')
+  assert.equal(turnTail(ctx).inject('session-old-latest').mode, 'carry')
+  assert.equal(turnTail(ctx).inject('session-unrelated').mode, 'open')
+})
 test('a side chat offers carry-back from its own turns, across a reload', async () => {
   const first = await loadPlugin()
   const childId = await turnTail(first.ctx).inject('session-parent').run(7)

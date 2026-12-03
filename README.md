@@ -61,7 +61,13 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 dsh plugin --profile web add github:AbyssvStar/dsh-side-chat
 ```
 
-That fetches the tip of `main`. Pin a tag or commit with a suffix:
+That fetches the tip of `main`. Pin the release with a tag:
+
+```sh
+dsh plugin --profile web add github:AbyssvStar/dsh-side-chat#v0.3.0
+```
+
+Or pin any other tag or commit:
 
 ```sh
 dsh plugin --profile web add github:AbyssvStar/dsh-side-chat#<tag-or-commit>
@@ -151,6 +157,8 @@ npm run test:browser
 ```
 
 `npm run test:browser` launches an installed Chrome or Edge with an isolated profile and a loopback fixture server. It loads React 18 and the shipped `lib/client.js` into a real DOM; set `CHROME_PATH` when the browser is not in a conventional location. The first path covers consultation, forking, carry review, and “carry and continue”. Failures write a screenshot to `.tmp/browser-e2e.png`.
+
+Before releasing, also run `npm run release:check` to verify that `package.json`, the changelog, the design scope, and the publish roots agree; then inspect the tarball with `npm pack --dry-run`.
 
 Neither default suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. The browser path complements those with real React lifecycle and DOM events; it still does not reproduce the full DSH layout.
 

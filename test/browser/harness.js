@@ -754,6 +754,14 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       () => document.querySelector('#parallel-root .dsc-parallel-control'),
       'parallel send control',
     )
+    const toolbar = trigger.closest('.dsc-tab-toolbar')
+    if (toolbar === null) throw new Error('browser harness: comparison toolbar missing')
+    if (getComputedStyle(toolbar).flexWrap !== 'wrap') {
+      throw new Error('browser harness: comparison toolbar does not wrap in a narrow pane')
+    }
+    if (toolbar.getBoundingClientRect().right > window.innerWidth + 1) {
+      throw new Error('browser harness: comparison toolbar extends past the viewport')
+    }
     if (trigger.title !== second) {
       throw new Error('browser harness: parallel control found the wrong sibling')
     }
