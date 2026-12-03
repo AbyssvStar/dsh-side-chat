@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>dsh-side-chat browser harness</title>
+    <style>
+      body { font-family: sans-serif; margin: 24px; }
+      #status { color: #555; margin-bottom: 16px; }
+      .root { border: 1px solid #bbb; margin: 12px 0; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="status">loading</div>
+    <p id="selection-source">pick this passage</p>
+    <div id="mode-root" class="root"></div>
+    <div id="mode-secondary-root" class="root"></div>
+    <div id="guide-branch-root" class="root"></div>
+    <div id="guide-compare-root" class="root"></div>
+    <div id="guide-blank-root" class="root"></div>
+    <div id="main-action-root" class="root"></div>
+    <div id="parallel-root" class="root" style="inline-size: 240px"></div>
+    <div id="parallel-sibling-root" class="root"></div>
+    <div id="carry-root" class="root"></div>
+    <div id="composer-root" class="root"></div>
+    <script src="/vendor/react/react.production.min.js"></script>
+    <script src="/vendor/react/react-dom.production.min.js"></script>
+    <script>
+      window.__loadedModule = undefined
+      window.__ModuleLoader__ = {
+        load(definition) {
+          window.__loadedModule = definition
+        },
+      }
+    </script>
+    <script src="/client.js"></script>
+    <script src="/harness.js"></script>
+  </body>
+</html>

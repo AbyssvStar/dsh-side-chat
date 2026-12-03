@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- Add a real headless Chrome smoke harness for consultation, forking, carry review, and carry-and-continue.
+- Add a compare-side-by-side guide entry that opens a second fork in the other right-sidebar pane when space allows.
+- Add “Ask both” to a comparison pair: one question becomes one independent turn in each side chat, with partial-send failures attributed to the recipient.
+- Add a separate-questions mode to “Ask both”, so each side chat can receive a different phrasing while still producing one independent turn each.
+- Label a comparison side chat distinctly so its session row remains distinguishable when both were opened within the same minute.
+- Let either side chat of a comparison pair be marked as the preferred answer without changing the session or carrying anything back.
+- Persist a comparison preference across reloads, clear it by choosing the same answer again, and scope it to that exact pair of sessions.
+- Let one side of a comparison pair switch to an available model that differs from its sibling's, using DSH's own model directory.
+- Let a comparison pair export both last answers as one Markdown file, including the main line, fork point, and current preference, without sending a turn or changing either session.
+- Let either tab carry the preferred comparison answer through the normal editable review, so choosing a winner no longer means first switching to that pane.
+
 ## 0.2.0
 
 - Add an editable carry-back review before changing the main line.

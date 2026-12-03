@@ -20,6 +20,17 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals. Side chats start in read-only consultation; use the control in the side-chat tab to allow writes for that session.
 - **Visible activity.** While a side chat keeps running in the background, its tab title pulses, so you do not have to switch to it to find out.
 
+### Comparing side by side
+
+- **One question, two turns.** Once a second side chat is open from the same turn, either tab offers “Ask both”: write the question once, and each side chat runs its own turn while the main line stays untouched. Both still carry back independently, so you can pick the better answer.
+- **Or ask each one differently.** “Ask both” can switch to “Separate questions” so each side chat gets its own phrasing. Both still run one independent turn, and any partial failure still names the recipient.
+- **Partial failure is named.** If only one side chat accepts the turn, the plugin says which recipient failed instead of showing the pair as complete.
+- **Still distinguishable in the list.** The additional side chat opened through “compare side by side” uses a “Side chat · compare ·” title prefix, so its row is distinguishable even when both were opened in the same minute.
+- **Keep one answer.** Either tab of a pair can mark “Keep this answer” as your current preference; it survives a refresh, and clicking the same answer again clears it. It is a local comparison marker: no message, no session change, and you still choose whether to carry either answer back.
+- **Carry the preferred answer directly.** Once a side is marked, either tab offers “Carry preferred”, which asks that chosen side chat for its conclusion and opens the usual carry review. Draft, background context, and carry-and-continue remain explicit choices; without a preference the control says so instead of borrowing the other answer.
+- **Take the comparison out of the sidebar.** Either tab offers “Export comparison”, which downloads both last answers, the main line, fork point, and current preference as Markdown. It only reads: it sends no turn, writes no draft, and changes no session.
+- **Actually compare different models.** Either tab can choose “Different model”, which asks DSH's own catalog for an available route different from the sibling's. When only one route is available it says so instead of pretending to switch.
+
 ### Carrying back
 
 - **Summarise, review, then carry.** Pressing `↩` inside a side chat first asks that side chat to condense the conversation into a short conclusion — a real turn, visible in its transcript. A review card then shows the conclusion for editing and lets you switch between the generated summary and the original last answer when both are available. It also lets you choose the parent draft, background context, or an explicit “carry and continue”. The first two do not wake the main line; only the last submits a turn through the mounted parent input machine.
@@ -28,8 +39,9 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 
 ### Entries
 
-- **From the split.** The empty right column lists every tab type as an entry capsule. Side chat contributes two:
+- **From the split.** The empty right column lists every tab type as an entry capsule. Side chat contributes three:
   - **Side chat · follow the main line** forks the latest finished turn;
+  - **Side chat · compare side by side** forks that same turn again and prefers the other pane. It falls back to the current pane when the sidebar has no room, and both side chats remain independent;
   - **Side chat · blank** starts a session that carries no context, for questions unrelated to the current task. A blank side chat has no origin, so it offers no carry-back action.
 - **Quoting the other way.** Selecting text anywhere on the page — a main-line answer, a tool result — reveals a `↬` button that writes the passage into the open side chat's composer, or opens a new side chat first when none is open.
 
@@ -49,7 +61,13 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 dsh plugin --profile web add github:AbyssvStar/dsh-side-chat
 ```
 
-That fetches the tip of `main`. Pin a tag or commit with a suffix:
+That fetches the tip of `main`. Pin the release with a tag:
+
+```sh
+dsh plugin --profile web add github:AbyssvStar/dsh-side-chat#v0.3.0
+```
+
+Or pin any other tag or commit:
 
 ```sh
 dsh plugin --profile web add github:AbyssvStar/dsh-side-chat#<tag-or-commit>
@@ -66,8 +84,16 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Where | Action | Result |
 | --- | --- | --- |
 | Below a finished turn | `◫` | Forks at that turn and opens the side chat |
+| Below a finished turn | `Shift` + `◫` | Forks the same turn into the second pane |
 | Empty right column | “Side chat · follow the main line” | Forks the latest finished turn |
+| Empty right column | “Side chat · compare side by side” | Forks the same turn into the second pane |
 | Empty right column | “Side chat · blank” | Creates a session with no inherited context |
+| Inside either tab of a comparison pair | “Ask both” | Sends one question to both side chats as one turn each |
+| Inside either tab of a comparison pair | “Separate questions” | Sends a different question to each side chat, one turn each |
+| Inside either tab of a comparison pair | “Keep this answer” | Marks the preferred side chat of the pair without carrying it back |
+| Inside either tab of a comparison pair | “Carry preferred” | Summarises the chosen side chat and opens the carry review for confirmation |
+| Inside either tab of a comparison pair | “Different model” | Switches this side chat to an available model different from its sibling's |
+| Inside either tab of a comparison pair | “Export comparison” | Downloads both last answers as Markdown without changing either session |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |
 | After closing a side-chat tab | Card: archive / keep | Archives the session or leaves it in place |
@@ -127,9 +153,14 @@ The script asserts that each seam still exists in the installed DSH and names th
 
 ```sh
 npm test
+npm run test:browser
 ```
 
-Neither suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. This catches contract and state-machine regressions, but not real browser layout, React lifecycle, or editor behavior.
+`npm run test:browser` launches an installed Chrome or Edge with an isolated profile and a loopback fixture server. It loads React 18 and the shipped `lib/client.js` into a real DOM; set `CHROME_PATH` when the browser is not in a conventional location. The first path covers consultation, forking, carry review, and “carry and continue”. Failures write a screenshot to `.tmp/browser-e2e.png`.
+
+Before releasing, also run `npm run release:check` to verify that `package.json`, the changelog, the design scope, and the publish roots agree; then inspect the tarball with `npm pack --dry-run`.
+
+Neither default suite needs a browser: `test/client.test.mjs` evaluates the real `lib/client.js` against a stub runtime, and `test/host.test.mjs` drives both routes and the log scan. The browser path complements those with real React lifecycle and DOM events; it still does not reproduce the full DSH layout.
 
 ## Documents
 

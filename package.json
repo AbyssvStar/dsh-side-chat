@@ -1,6 +1,6 @@
 {
   "name": "@abyssvstar/dsh-side-chat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Codex-style side chat for the DSH web GUI: fork any turn into a right-sidebar chat, keep the main line untouched, and bring the conclusion back on demand.",
   "repository": {
     "type": "git",
@@ -39,9 +39,11 @@
   ],
   "scripts": {
     "test": "node test/client.test.mjs && node test/host.test.mjs",
+    "test:browser": "node test/browser.test.mjs",
     "check": "node scripts/check-dsh-compat.mjs",
     "smoke": "node scripts/smoke-package.mjs",
-    "prepublishOnly": "npm test && npm run check && npm run smoke"
+    "release:check": "node scripts/check-release.mjs",
+    "prepublishOnly": "npm test && npm run check && npm run smoke && npm run release:check"
   },
   "dsh": {
     "bundle": {
