@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url'
 const root = process.cwd()
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const version = pkg.version
-const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
+const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').replace(/\r\n?/g, '\n')
 const design = readFileSync(join(root, 'docs', 'design.md'), 'utf8')
 const readme = readFileSync(join(root, 'README.zh-CN.md'), 'utf8')
 const client = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
