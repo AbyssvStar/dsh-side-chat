@@ -204,6 +204,7 @@ function createContext() {
     focus: [],
     rename: [],
     archive: [],
+    sessionsSnapshot: 0,
   }
   const state = {
     calls,
@@ -216,6 +217,7 @@ function createContext() {
     services: {},
     bindings: {},
     summaries: {},
+    sessionsSnapshot: undefined,
     archivedSessionIds: [],
     draftResult: 'applied',
     mountedSession: undefined,
@@ -294,7 +296,10 @@ function createContext() {
     },
     sessions: {
       list: {
-        getSnapshot: () => ({ byId: state.summaries }),
+        getSnapshot: () => {
+          calls.sessionsSnapshot += 1
+          return state.sessionsSnapshot ?? (state.sessionsSnapshot = { byId: state.summaries })
+        },
         subscribe: () => () => {},
       },
       async fork(options) {
@@ -1181,6 +1186,33 @@ test('a turn badge counts only side chats from that exact non-archived turn', as
   assert.equal(atSeven.filter((entry) => entry.running).length, 1)
   assert.deepEqual(injected.sessionsAtTurn(9).map((entry) => entry.sessionId), [otherTurn])
   assert.deepEqual(injected.sessionsAtTurn(8), [])
+})
+
+test('turn badges reuse one side-chat index for each sessions snapshot', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  const third = await turnTail(ctx).inject('session-parent').run(9)
+  ctx.summaries[first] = { displayTitle: 'first', parentId: 'session-parent' }
+  ctx.summaries[second] = { displayTitle: 'second', parentId: 'session-parent' }
+  ctx.summaries[third] = { displayTitle: 'third', parentId: 'session-parent' }
+
+  let scans = 0
+  const snapshot = {
+    byId: ctx.summaries,
+    get ids() {
+      scans += 1
+      return Object.keys(this.byId)
+    },
+  }
+  ctx.ctx.sessions.list.getSnapshot = () => snapshot
+  const injected = turnTail(ctx).inject('session-parent')
+  scans = 0
+
+  assert.deepEqual(injected.sessionsAtTurn(7).map((entry) => entry.sessionId), [first, second])
+  assert.deepEqual(injected.sessionsAtTurn(9).map((entry) => entry.sessionId), [third])
+  assert.deepEqual(injected.sessionsAtTurn(8), [])
+  assert.equal(scans, 1, 'all turn badges on one snapshot share a single catalog scan')
 })
 
 test('a turn badge reopens a closed side chat and focuses an open one', async () => {
