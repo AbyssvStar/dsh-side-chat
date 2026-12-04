@@ -51,6 +51,8 @@ if (typeof host.apply !== 'function') fail('host entry does not export apply()')
 if (!client.includes("'parallel.separateMode'")) fail('client bundle lacks the 0.3 separate-question control')
 if (!client.includes("'parallel.carryPreferred'")) fail('client bundle lacks preferred carry')
 if (!client.includes('dsh-side-chat-compare-')) fail('client bundle lacks comparison export')
+if (!client.includes("'question.discuss'")) fail('client bundle lacks pending-question discussion')
+if (!pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-user-questions')) fail('client inject omits the pending-question UI package')
 
 if (failures > 0) process.exit(1)
 

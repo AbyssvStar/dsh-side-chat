@@ -424,6 +424,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   assert.deepEqual(definitions.sort(), [
     'conversation.chat.turnTail',
     'conversation.composer.dock',
+    'conversation.session.header.actions',
     'sidebar.right.pane.tab',
     'sidebar.right.pane.tab.title',
     'sidebar.right.tab.guide.entry',
@@ -704,6 +705,77 @@ test('the guide lists only reopenable children of the current main line', async 
   assert.equal(state.calls.openResource.at(-1).address, 'dsh-resource://sidechat/session/session-child-1?parent=session-parent')
 })
 
+
+test('a pending user question opens a seeded discussion side chat without answering it', async () => {
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-child-1'] = { sessionId: 'session-child-1' }
+  const action = ctx.slots.find((slot) => slot.definition.name === 'conversation.session.header.actions')
+  const injected = action.definition.inject('session-parent')
+  const pending = {
+    key: 'question:session-parent:call-1',
+    kind: 'question',
+    sessionId: 'session-parent',
+    questions: [
+      {
+        id: 'storage',
+        header: '存储',
+        question: '用 JSON 还是 SQLite？',
+        detail: '当前数据量很小，但以后可能并发写入。',
+        options: [
+          { label: 'JSON', description: '实现简单，迁移成本低' },
+          { label: 'SQLite', description: '并发和查询更稳，但依赖原生模块' },
+        ],
+      },
+    ],
+  }
+
+  const childId = await injected.discuss('session-parent', pending)
+  assert.equal(childId, 'session-child-1')
+  assert.deepEqual(ctx.calls.fork, [{ sessionId: 'session-parent', increaseTitle: false }])
+  assert.equal(sink.drafts.length, 1)
+  const prompt = sink.drafts[0].options.prompt
+  assert.match(prompt, /用 JSON 还是 SQLite/)
+  assert.match(prompt, /当前数据量很小/)
+  assert.match(prompt, /JSON: 实现简单/)
+  assert.match(prompt, /SQLite: 并发和查询更稳/)
+  assert.match(prompt, /question\.promptAsk/)
+  assert.equal(ctx.calls.prompt.length, 0, 'the pending question is not answered or sent automatically')
+
+  assert.equal(await injected.discuss('session-parent', pending), childId)
+  assert.equal(ctx.calls.fork.length, 1, 'the same pending question reuses its discussion side chat')
+  assert.equal(sink.drafts.length, 1, 'reopening does not duplicate the seeded draft')
+})
+
+test('the question discussion action is visible only while a question is pending', async () => {
+  const { ctx } = await loadPlugin()
+  const action = ctx.slots.find((slot) => slot.definition.name === 'conversation.session.header.actions')
+  const status = (pending) => (selector) => selector(new Map([['session-parent', { pendingInteraction: pending }]]))
+  const pending = {
+    key: 'question:session-parent:call-1',
+    kind: 'question',
+    sessionId: 'session-parent',
+    questions: [{ id: 'q', question: '选哪一个？', options: [{ label: 'A' }, { label: 'B' }] }],
+  }
+  let discussed
+  const button = action.component({
+    sessionId: 'session-parent',
+    useSessionStatus: status(pending),
+    discuss: async (sessionId, question) => { discussed = { sessionId, question } },
+    t: (key) => key,
+  })
+  assert.equal(button.props.className, 'dsc-question-action')
+  assert.equal(button.props.children[1].props.children, 'question.discuss')
+  await button.props.onClick({ preventDefault() {}, stopPropagation() {} })
+  assert.deepEqual(discussed, { sessionId: 'session-parent', question: pending })
+
+  assert.equal(action.component({
+    sessionId: 'session-parent',
+    useSessionStatus: status(undefined),
+    discuss: async () => {},
+    t: (key) => key,
+  }), null)
+})
 
 test('the guide capsule tells its three questions apart', async () => {
   const { ctx } = await loadPlugin()

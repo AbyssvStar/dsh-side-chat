@@ -400,6 +400,71 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     }
   }
 
+  window.__runSideChatQuestionE2E = async () => {
+    await fetch('/__test/reset', { method: 'POST' })
+    forkCount = 0
+    calls.fork.length = 0
+    calls.openResource.length = 0
+    calls.focus.length = 0
+    calls.drafts.length = 0
+    calls.prompt.length = 0
+    const entry = byName('conversation.session.header.actions')
+    const injected = entry.definition.inject('session-main')
+    const pending = {
+      key: 'question:session-main:call-browser',
+      kind: 'question',
+      sessionId: 'session-main',
+      questions: [
+        {
+          id: 'storage',
+          header: '存储',
+          question: '用 JSON 还是 SQLite？',
+          detail: '以后可能有并发写入。',
+          options: [
+            { label: 'JSON', description: '简单' },
+            { label: 'SQLite', description: '并发更稳' },
+          ],
+        },
+      ],
+    }
+    const usePending = (selector) => selector(new Map([['session-main', { pendingInteraction: pending }]]))
+    mount('question-root', React.createElement(entry.component, {
+      sessionId: 'session-main',
+      useSessionStatus: usePending,
+      t: (key) => key,
+      ...injected,
+    }))
+    const button = await waitFor(
+      () => document.querySelector('#question-root .dsc-question-action'),
+      'pending question discussion action',
+    )
+    button.click()
+    await waitFor(() => calls.drafts.length === 1, 'question discussion draft', 4000)
+    const prompt = calls.drafts[0].options.prompt
+    if (!prompt.includes('用 JSON 还是 SQLite')) throw new Error('browser harness: question text missing from discussion draft')
+    if (!prompt.includes('JSON: 简单') || !prompt.includes('SQLite: 并发更稳')) {
+      throw new Error('browser harness: question options missing from discussion draft')
+    }
+    if (calls.prompt.length !== 0) throw new Error('browser harness: pending question was answered automatically')
+    await waitFor(() => button.dataset.state === 'done', 'question discussion done')
+    button.click()
+    await waitFor(() => calls.focus.includes('tab-child'), 'question discussion reuse focus')
+    if (calls.fork.length !== 1) throw new Error('browser harness: question discussion forked more than once')
+    if (calls.drafts.length !== 1) throw new Error('browser harness: question discussion duplicated its draft')
+
+    mount('question-empty-root', React.createElement(entry.component, {
+      sessionId: 'session-main',
+      useSessionStatus: (selector) => selector(new Map()),
+      t: (key) => key,
+      ...injected,
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    if (document.querySelector('#question-empty-root .dsc-question-action') !== null) {
+      throw new Error('browser harness: question discussion action rendered without a pending question')
+    }
+    return { fork: calls.fork.length, drafts: calls.drafts.length, focus: calls.focus.length }
+  }
+
   window.__runSideChatBadgeE2E = async () => {
     await fetch('/__test/reset', { method: 'POST' })
     calls.focus.length = 0

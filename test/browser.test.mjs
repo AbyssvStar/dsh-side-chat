@@ -413,6 +413,9 @@ async function main() {
     assert.equal(sidebar.archive[0].sessionId, 'session-child-browser')
     assert.equal(sidebar.archive[0].options.stopActivity, true)
     assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
+    const question = await evaluate(cdp, 'window.__runSideChatQuestionE2E()', true)
+    assert.deepEqual(question, { fork: 1, drafts: 1, focus: 1 })
+    assert.equal(cdp.errors.length, 0, cdp.errors.join('\n'))
     const parallel = await evaluate(cdp, 'window.__runSideChatParallelE2E()', true)
     // Ask-both contributes two turns; the reviewed preferred carry adds its
     // own summary turn. No additional prompt may come from preview or draft.
