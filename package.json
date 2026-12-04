@@ -43,7 +43,8 @@
     "check": "node scripts/check-dsh-compat.mjs",
     "smoke": "node scripts/smoke-package.mjs",
     "release:check": "node scripts/check-release.mjs",
-    "prepublishOnly": "npm test && npm run check && npm run smoke && npm run release:check"
+    "release:check:tag": "node scripts/check-release.mjs --tag",
+    "prepublishOnly": "npm test && npm run check && npm run smoke && npm run release:check:tag"
   },
   "dsh": {
     "bundle": {

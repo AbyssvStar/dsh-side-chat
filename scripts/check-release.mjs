@@ -30,11 +30,15 @@ if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
   fail(`package.json version is not a release version: ${String(version)}`)
 }
 if (!changelog.includes(`## ${version}\n`)) fail(`CHANGELOG.md has no "## ${version}" section`)
-if (changelog.indexOf(`## ${version}\n`) > changelog.indexOf('\n## ', changelog.indexOf(`## ${version}\n`) + 1)) {
-  fail(`CHANGELOG.md ${version} section is not first`)
+const releaseCheck = process.argv.includes('--tag')
+if (releaseCheck) {
+  const versionAt = changelog.indexOf(`## ${version}\n`)
+  const firstSectionAt = changelog.indexOf('## ', changelog.indexOf('# Changelog') + 3)
+  if (versionAt !== firstSectionAt) fail(`CHANGELOG.md ${version} section is not first`)
+  if (changelog.includes('## Unreleased')) fail('CHANGELOG.md still has an Unreleased section before tagging')
 }
-if (changelog.includes('## Unreleased')) fail('CHANGELOG.md still has an Unreleased section before tagging')
-if (!design.includes(version) || !design.includes('发布候选')) fail('docs/design.md does not describe the release candidate')
+if (!design.includes(version)) fail('docs/design.md does not mention the release version')
+if (releaseCheck && !design.includes('发布候选')) fail('docs/design.md does not describe the release candidate')
 if (!readme.includes('dsh plugin --profile web add')) fail('README.zh-CN.md lacks the install command')
 if (!pkg.files?.includes('lib/') || !pkg.files?.includes('CHANGELOG.md')) fail('package files omit runtime/release docs')
 

@@ -19,6 +19,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **Branch from any turn.** Every finished answer in the main line carries a `◫` action that forks at that turn and opens the child in the right sidebar. Unlike the built-in branch, it does not navigate the main window away.
 - **A full chat panel.** The panel embeds the same conversation view as the main window, with its own composer, tool calls, and approvals. Side chats start in read-only consultation; use the control in the side-chat tab to allow writes for that session.
 - **Visible activity.** While a side chat keeps running in the background, its tab title pulses, so you do not have to switch to it to find out.
+- **See the fork point again.** When a turn has non-archived side chats, its footer shows the count and running state; clicking focuses an open one or reopens it. Older records without a known fork point are never guessed onto a turn.
 
 ### Comparing side by side
 
@@ -96,6 +97,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Inside either tab of a comparison pair | “Export comparison” | Downloads both last answers as Markdown without changing either session |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |
+| Turn footer of a branch point | “Side chats N” badge | Shows and reopens that turn's non-archived side chats |
 | After closing a side-chat tab | Card: archive / keep | Archives the session or leaves it in place |
 
 ## How it works

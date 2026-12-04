@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Show a per-turn side-chat badge on the main line, limited to non-archived side chats with an exact known fork point; clicking focuses an open side chat or reopens it.
+
 ## 0.3.0
 
 - Add a real headless Chrome smoke harness for consultation, forking, carry review, and carry-and-continue.
