@@ -24,6 +24,9 @@ let handoff = { status: 200, body: { ok: true, text: 'the answer', turn: 0 } }
 /** What the host context route answers on the next call. */
 let context = { status: 200, body: { ok: true, sessionId: 'session-parent' } }
 
+/** What the host sync route answers, or a function of its URL. */
+let sync = { status: 200, body: { ok: true, forkPoint: 3, turns: 1, entries: [{ turn: 1, seq: 4, text: 'main-line progress' }], cursor: 4, hasMore: false, text: 'main-line progress', truncated: false } }
+
 /** Every handoff URL the bundle asked for. */
 let handoffs = []
 
@@ -96,6 +99,7 @@ function installBrowserStubs() {
   }
   handoffs = []
   requests = []
+  sync = { status: 200, body: { ok: true, forkPoint: 3, turns: 1, entries: [{ turn: 1, seq: 4, text: 'main-line progress' }], cursor: 4, hasMore: false, text: 'main-line progress', truncated: false } }
   globalThis.fetch = async (url, init) => {
     const target = String(url)
     requests.push({ url: target, init })
@@ -103,7 +107,7 @@ function installBrowserStubs() {
     const reply =
       target.startsWith('/side-chat/context') ? context
         : target.startsWith('/side-chat/sync')
-          ? { status: 200, body: { ok: true, forkPoint: 3, turns: 1, text: 'main-line progress', truncated: false } }
+          ? typeof sync === 'function' ? sync(target) : sync
           : typeof handoff === 'function' ? handoff() : handoff
     return {
       ok: reply.status < 400,
@@ -422,15 +426,16 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
   assert.equal(title.definition.inject().sessions, state.ctx.sessions)
 })
 
-/** Wait until the editable review card appears. */
-async function waitForReview() {
+/** Wait until a new editable review card appears beyond the cards already present. */
+async function waitForReview(previous = 0) {
   for (let attempt = 0; attempt < 400; attempt += 1) {
-    const review = globalThis.document.body.children.find((element) =>
+    const reviews = globalThis.document.body.children.filter((element) =>
       element.className.startsWith('dsc-dialog dsc-review') &&
       typeof element.children?.[0]?.textContent === 'string' &&
       element.children[0].textContent !== 'action.carryDraftOccupied' &&
       element.children?.some((child) => child.className === 'dsc-dialog-actions')
     )
+    const review = reviews.length > previous ? reviews.at(-1) : undefined
     if (review !== undefined) return review
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
@@ -1226,7 +1231,7 @@ test('a side chat previews and injects main-line progress only after confirmatio
 
 test('a side chat refuses to inject the same unchanged digest twice', async () => {
   context = { status: 200, body: { ok: true, sessionId: 'session-child-1' } }
-  localStorage.removeItem('dsh.side-chat.sync.v1')
+  localStorage.removeItem('dsh.side-chat.sync.v2')
   const { ctx } = await loadPlugin()
   const childId = await turnTail(ctx).inject('session-parent').run(7)
   ctx.mountedSession = 'session-parent'
@@ -1241,8 +1246,45 @@ test('a side chat refuses to inject the same unchanged digest twice', async () =
   confirm.fire('click', {})
   assert.equal(await first, 'synced')
   await assert.rejects(injected.syncMainLine(childId), /sync\.already/)
-  assert.equal(requests.filter((request) => request.url.startsWith('/side-chat/sync')).length, 2)
+  const reads = requests.filter((request) => request.url.startsWith('/side-chat/sync'))
+  assert.equal(reads.length, 2)
+  assert.doesNotMatch(reads[0].url, /after=/)
+  assert.match(reads[1].url, /after=4/)
   assert.equal(requests.filter((request) => request.url.startsWith('/side-chat/context')).length, 1)
+})
+
+test('a later main-line turn advances the sync watermark without replaying old progress', async () => {
+  context = { status: 200, body: { ok: true, sessionId: 'session-child-1' } }
+  const { ctx } = await loadPlugin()
+  sync = (url) => {
+    const after = new URL(url, 'http://localhost').searchParams.get('after')
+    return after === null
+      ? { status: 200, body: { ok: true, forkPoint: 3, turns: 1, entries: [{ turn: 2, seq: 4, text: 'first update' }], cursor: 4, hasMore: false, text: 'first update', truncated: false } }
+      : { status: 200, body: { ok: true, forkPoint: 3, turns: 1, entries: [{ turn: 3, seq: 7, text: 'second update' }], cursor: 7, hasMore: false, text: 'second update', truncated: false } }
+  }
+  installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  const injected = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab').definition.inject()
+
+  for (const expected of ['first update', 'second update']) {
+    const previous = globalThis.document.body.children.filter((child) => child.className.startsWith('dsc-dialog dsc-review')).length
+    const pending = injected.syncMainLine(childId)
+    const review = await waitForReview(previous)
+    const editor = review.children.find((child) => child.className === 'dsc-review-editor')
+    assert.equal(editor.value, expected)
+    review.children.find((child) => child.className === 'dsc-dialog-actions')
+      .children.find((child) => child.textContent === 'sync.confirm')
+      .fire('click', {})
+    assert.equal(await pending, 'synced')
+  }
+
+  const reads = requests.filter((request) => request.url.startsWith('/side-chat/sync'))
+  assert.doesNotMatch(reads[0].url, /after=/)
+  assert.match(reads[1].url, /after=4/)
+  const writes = requests.filter((request) => request.url.startsWith('/side-chat/context'))
+  assert.deepEqual(writes.map((request) => JSON.parse(request.init.body).text), ['first update', 'second update'])
 })
 test('a comparison pair sends one question to both side chats', async () => {
   const { ctx } = await loadPlugin()

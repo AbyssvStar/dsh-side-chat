@@ -283,8 +283,8 @@ test('mainProgress extracts one prose entry per new assistant turn', () => {
       data: { turn: 2, step: 2, message: { content: [{ type: 'text', text: 'duplicate progress line' }] } },
     },
   ]), [
-    { turn: 0, text: 'older outline' },
-    { turn: 2, text: 'implemented the sync route' },
+    { turn: 0, seq: 1, text: 'older outline' },
+    { turn: 2, seq: 4, text: 'implemented the sync route' },
   ])
 })
 test('lastAnswer prefers the newest prose and skips tool-only messages', () => {
@@ -675,8 +675,72 @@ test('the sync route reads only main-line prose after the inherited cut', async 
   assert.equal(reply.status, 200)
   assert.equal(reply.json.forkPoint, 3)
   assert.equal(reply.json.turns, 1)
+  assert.deepEqual(reply.json.entries, [{ turn: 2, seq: 3, text: 'main-line progress after fork' }])
+  assert.equal(reply.json.cursor, 3)
+  assert.equal(reply.json.hasMore, false)
   assert.equal(reply.json.text, 'main-line progress after fork')
   assert.deepEqual(closed, ['session-child-1', 'session-main'])
+})
+
+test('the sync route resumes after the confirmed cursor instead of replaying earlier entries', async () => {
+  const parentEvents = [
+    ...logWith('already inherited', 0),
+    { seq: 3, type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'already synced' }] } } },
+    { seq: 4, type: 'assistant/message', data: { turn: 2, message: { content: [{ type: 'text', text: 'new progress' }] } } },
+  ]
+  const { ctx, routes } = withWebServer()
+  ctx.get = (serviceName) =>
+    serviceName === 'webServer'
+      ? { register: (route) => (routes.push(route), () => {}) }
+      : {
+          async open(id) {
+            return id === 'session-child-1'
+              ? {
+                  header: { parentSession: 'session-main', isSeeded: true },
+                  inheritedEventCount: 3,
+                  read: async () => ({ events: parentEvents.slice(0, 3) }),
+                  close: async () => {},
+                }
+              : {
+                  read: async (offset) => {
+                    assert.equal(offset, 4)
+                    return { events: parentEvents.slice(offset) }
+                  },
+                  close: async () => {},
+                }
+          },
+        }
+
+  const reply = await call({ ctx, routes }, {
+    url: '/side-chat/sync?child=session-child-1&parent=session-main&after=3',
+    path: '/side-chat/sync',
+  })
+  assert.equal(reply.status, 200)
+  assert.deepEqual(reply.json.entries, [{ turn: 2, seq: 4, text: 'new progress' }])
+  assert.equal(reply.json.cursor, 4)
+  assert.equal(reply.json.text, 'new progress')
+})
+
+test('the sync route refuses a malformed cursor', async () => {
+  const { ctx, routes } = withWebServer()
+  ctx.get = (serviceName) => serviceName === 'webServer'
+    ? { register: (route) => (routes.push(route), () => {}) }
+    : {
+        async open() {
+          return {
+            header: { parentSession: 'session-main' },
+            inheritedEventCount: 3,
+            read: async () => ({ events: [] }),
+            close: async () => {},
+          }
+        },
+      }
+  const reply = await call({ ctx, routes }, {
+    url: '/side-chat/sync?child=session-child-1&parent=session-main&after=nope',
+    path: '/side-chat/sync',
+  })
+  assert.equal(reply.status, 400)
+  assert.match(reply.json.error, /cursor/)
 })
 
 test('the sync route refuses a side chat from another parent', async () => {
