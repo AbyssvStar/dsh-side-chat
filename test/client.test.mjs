@@ -709,6 +709,42 @@ test('the guide capsule tells its three questions apart', async () => {
   assert.equal(blank.props['data-sidebar-right-guide-entry'], 'sidechat-blank')
 })
 
+test('a failed action leaves a readable status and waits for an explicit retry', async () => {
+  const { ctx } = await loadPlugin()
+  let attempts = 0
+  const guide = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.tab.guide.entry')
+  const entry = guide.component({
+    t: (key) => key,
+    entryId: 'branch',
+    title: 'branch',
+    description: 'follow the main line',
+    openNew: async () => {
+      attempts += 1
+      throw new Error('fork offline')
+    },
+  })
+
+  await entry.props.onClick()
+  const statuses = globalThis.document.body.children.filter((child) => child.className === 'dsc-action-status')
+  assert.equal(statuses.length, 1)
+  const status = statuses[0]
+  assert.equal(status.attributes.role, 'alert')
+  assert.equal(status.attributes['data-dsc-own'], '')
+  assert.match(status.children[1].textContent, /action\.openFailed/)
+  assert.match(status.children[1].textContent, /fork offline/)
+  assert.equal(attempts, 1, 'showing the error must not retry by itself')
+
+  const retry = status.children[2].children.find((button) => button.textContent === 'status.retry')
+  assert.ok(retry, 'the status offers an explicit retry')
+  retry.fire('click', {})
+  await settle()
+  assert.equal(attempts, 2)
+  assert.ok(
+    globalThis.document.body.children.filter((child) => child.className === 'dsc-action-status').length > 1,
+    'a failed retry reports the new failure instead of disappearing',
+  )
+})
+
 test('shift-clicking a turn opens the comparison in the second pane', async () => {
   const { ctx } = await loadPlugin()
   const injected = turnTail(ctx).inject('session-parent')
