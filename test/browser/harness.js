@@ -367,6 +367,56 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     }
   }
 
+  window.__runSideChatBadgeE2E = async () => {
+    await fetch('/__test/reset', { method: 'POST' })
+    calls.focus.length = 0
+    calls.openResource.length = 0
+
+    const turnTail = byName('conversation.chat.turnTail').definition
+    const open = turnTail.inject('session-main')
+    mount('badge-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      seq: 7,
+      t: (key) => key,
+      mode: open.mode,
+      run: open.run,
+    }))
+    if (document.querySelector('#badge-root .dsc-fork-badge') !== null) {
+      throw new Error('browser harness: empty turn unexpectedly had a side-chat badge')
+    }
+    summaries['session-child-browser'] = {
+      displayTitle: 'side chat with a badge',
+      parentId: 'session-main',
+      running: true,
+    }
+    sidebarTabs = [
+      {
+        id: 'tab-child',
+        kind: 'sidechat',
+        navigation: { address: 'dsh-resource://sidechat/session/session-child-browser?parent=session-main&at=7' },
+      },
+    ]
+    const injected = turnTail.inject('session-main')
+    mount('badge-root', React.createElement(byName('conversation.chat.turnTail').component, {
+      key: 'badge',
+      seq: 7,
+      t: (key) => key,
+      mode: open.mode,
+      sessionsAtTurn: injected.sessionsAtTurn,
+      openTurnSideChat: injected.openTurnSideChat,
+      run: open.run,
+    }))
+    const badge = await waitFor(
+      () => document.querySelector('#badge-root .dsc-fork-badge'),
+      'turn side-chat badge',
+    )
+    if (!badge.textContent.includes('action.forkBadge') || !badge.textContent.includes('action.forkBadgeRunning')) {
+      throw new Error('browser harness: turn badge did not show count and running state')
+    }
+    badge.click()
+    await waitFor(() => calls.focus.includes('tab-child'), 'turn badge focused existing side chat')
+    return { count: 1, focus: calls.focus, openResource: calls.openResource.length }
+  }
+
   window.__runSideChatReloadE2E = async () => {
     await fetch('/__test/reset', { method: 'POST' })
     calls.prompt.length = 0
@@ -433,6 +483,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       parentId: 'session-main',
       running: false,
     }
+    sidebarTabs = staticSidebarTabs
 
     // Shift-clicking a finished turn uses the same comparison placement; a
     // plain click keeps its existing behaviour.

@@ -1154,6 +1154,42 @@ test('carry and continue fails before drafting when no composer is mounted', asy
   assert.equal(sink.drafts.length, 0, 'a failed continuation must not write a draft')
 })
 
+test('a turn badge counts only side chats from that exact non-archived turn', async () => {
+  const { ctx } = await loadPlugin()
+  const first = await turnTail(ctx).inject('session-parent').run(7)
+  const second = await turnTail(ctx).inject('session-parent').run(7)
+  const archived = await turnTail(ctx).inject('session-parent').run(7)
+  const otherTurn = await turnTail(ctx).inject('session-parent').run(9)
+  ctx.mountedSession = 'session-parent'
+  ctx.summaries[first] = { displayTitle: 'first side', parentId: 'session-parent', running: true }
+  ctx.summaries[second] = { displayTitle: 'second side', parentId: 'session-parent', running: false }
+  ctx.summaries[archived] = { displayTitle: 'archived side', parentId: 'session-parent', running: false }
+  ctx.summaries[otherTurn] = { displayTitle: 'other turn', parentId: 'session-parent', running: false }
+  ctx.archivedSessionIds = [archived]
+  const injected = turnTail(ctx).inject('session-parent')
+  const atSeven = injected.sessionsAtTurn(7)
+  assert.deepEqual(atSeven.map((entry) => entry.sessionId), [first, second])
+  assert.equal(atSeven.filter((entry) => entry.running).length, 1)
+  assert.deepEqual(injected.sessionsAtTurn(9).map((entry) => entry.sessionId), [otherTurn])
+  assert.deepEqual(injected.sessionsAtTurn(8), [])
+})
+
+test('a turn badge reopens a closed side chat and focuses an open one', async () => {
+  const { ctx } = await loadPlugin()
+  const childId = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  ctx.summaries[childId] = { displayTitle: 'side', parentId: 'session-parent', running: false }
+  let injected = turnTail(ctx).inject('session-parent')
+  injected.openTurnSideChat({ sessionId: childId, parentSessionId: 'session-parent', atSeq: 7 })
+  assert.deepEqual(ctx.calls.openResource.at(-1), {
+    address: `dsh-resource://sidechat/session/${childId}?parent=session-parent&at=7`,
+    options: undefined,
+  })
+  ctx.openTabs = [{ id: 'tab-existing', kind: 'sidechat', navigation: { address: `dsh-resource://sidechat/session/${childId}?parent=session-parent&at=7` } }]
+  injected = turnTail(ctx).inject('session-parent')
+  injected.openTurnSideChat({ sessionId: childId, parentSessionId: 'session-parent', atSeq: 7 })
+  assert.equal(ctx.calls.focus.at(-1), 'tab-existing')
+})
 test('a comparison pair sends one question to both side chats', async () => {
   const { ctx } = await loadPlugin()
   const first = await turnTail(ctx).inject('session-parent').run(7)
