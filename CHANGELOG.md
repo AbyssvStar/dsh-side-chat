@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Show a per-turn side-chat badge on the main line, limited to non-archived side chats with an exact known fork point; clicking focuses an open side chat or reopens it.
+- Add a reviewed “Sync main line” action that reads only main-line prose after a side chat's inherited prefix, injects it into that side chat without sending a turn, and suppresses duplicate unchanged digests.
 
 ## 0.3.0
 

@@ -51,6 +51,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
 - **Automatic naming.** A fork inherits its parent's title verbatim, so a new side chat is renamed to `Side chat · MM-DD HH:mm` shortly after it opens, which keeps the session list readable.
 - **Archive on close, if you want.** Closing the tab raises a card at the top of the page asking whether to archive the child. Archiving removes it from the list (it stays recoverable under the archive filter); keeping it leaves everything as it is.
 - **Reopen recent side chats.** The right-sidebar entry lists up to eight non-archived side chats belonging to the current main line. Selecting one reopens that child in the sidebar instead of navigating the main window away.
+- **Sync main-line progress.** After the fork, “Sync main line” reads only prose added to the parent since the side chat's inherited prefix. The digest is previewed and editable; confirming injects it into the side chat as background context without sending a turn, waking the main line, or repeating the same digest.
 
 ## Install
 
@@ -95,6 +96,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Inside either tab of a comparison pair | “Carry preferred” | Summarises the chosen side chat and opens the carry review for confirmation |
 | Inside either tab of a comparison pair | “Different model” | Switches this side chat to an available model different from its sibling's |
 | Inside either tab of a comparison pair | “Export comparison” | Downloads both last answers as Markdown without changing either session |
+| Side-chat toolbar | “Sync main line” | Previews and injects main-line prose added after the fork, without sending a turn |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |
 | Turn footer of a branch point | “Side chats N” badge | Shows and reopens that turn's non-archived side chats |
