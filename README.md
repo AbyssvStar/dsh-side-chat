@@ -44,7 +44,7 @@ A side chat is a real forked session, not a reference or a preview. It copies th
   - **Side chat · follow the main line** forks the latest finished turn;
   - **Side chat · compare side by side** forks that same turn again and prefers the other pane. It falls back to the current pane when the sidebar has no room, and both side chats remain independent;
   - **Side chat · blank** starts a session that carries no context, for questions unrelated to the current task. A blank side chat has no origin, so it offers no carry-back action.
-- **Quoting the other way.** Selecting text anywhere on the page — a main-line answer, a tool result — reveals a `↬` button that writes the passage into the open side chat's composer, or opens a new side chat first when none is open.
+- **Discuss a pending question first.** While DSH is waiting on `ask_user_question` or a plan review, the Session header actions show “Discuss pending question”. It opens a side chat seeded with the question, details, and every option so you can compare fit, trade-offs, risks, and a recommendation before answering. It never selects an answer, dismisses the question, or sends the draft.
 
 ### Lifecycle
 
@@ -96,6 +96,7 @@ dsh plugin --profile web add @abyssvstar/dsh-side-chat
 | Inside either tab of a comparison pair | “Carry preferred” | Summarises the chosen side chat and opens the carry review for confirmation |
 | Inside either tab of a comparison pair | “Different model” | Switches this side chat to an available model different from its sibling's |
 | Inside either tab of a comparison pair | “Export comparison” | Downloads both last answers as Markdown without changing either session |
+| Session header while a question is pending | “Discuss pending question” | Opens a side chat seeded with the question and every option; it does not answer for you |
 | Side-chat toolbar | “Sync main line” | Previews and injects main-line prose added after the fork, without sending a turn |
 | Inside a side chat | `↩` | Summarises the conversation and drafts it into the main composer |
 | Any selection on the page | `↬` | Writes the selection into the side chat's composer |

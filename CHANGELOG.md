@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add “Discuss pending question” while DSH waits on an `ask_user_question` or plan review; it opens a side chat seeded with the question and every option without answering or sending anything.
 - Show a per-turn side-chat badge on the main line, limited to non-archived side chats with an exact known fork point; clicking focuses an open side chat or reopens it.
 - Add a reviewed “Sync main line” action that reads only main-line prose after a side chat's inherited prefix, injects it into that side chat without sending a turn, and suppresses duplicate unchanged digests.
 
