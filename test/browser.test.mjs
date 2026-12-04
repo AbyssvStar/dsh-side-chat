@@ -106,6 +106,9 @@ function createFixtureServer() {
         parentSessionId: url.searchParams.get('parent'),
         forkPoint: 7,
         turns: 1,
+        entries: [{ turn: 1, seq: 8, text: 'main-line progress after fork' }],
+        cursor: 8,
+        hasMore: false,
         text: 'main-line progress after fork',
         truncated: false,
       })
@@ -131,6 +134,7 @@ function createFixtureServer() {
     server,
     reset() {
       handoffReads = 0
+      syncReads = 0
       mode = 'consult'
       for (const sessionId of Object.keys(modes)) modes[sessionId] = 'consult'
     },
