@@ -62,18 +62,20 @@ async function findChrome() {
  */
 function createFixtureServer() {
   let handoffReads = 0
+  let syncReads = 0
   let mode = 'consult'
   const modes = {}
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     if (url.pathname === '/__test/reset' && req.method === 'POST') {
       handoffReads = 0
+      syncReads = 0
       mode = 'consult'
       for (const sessionId of Object.keys(modes)) modes[sessionId] = 'consult'
       return json(res, 200, { ok: true })
     }
     if (url.pathname === '/__test/state') {
-      return json(res, 200, { handoffReads, mode, modes })
+      return json(res, 200, { handoffReads, syncReads, mode, modes })
     }
     if (url.pathname === '/side-chat/mode' && req.method === 'GET') {
       const sessionId = url.searchParams.get('sessionId')
@@ -93,6 +95,18 @@ function createFixtureServer() {
         title: 'Side chat browser',
         text: handoffReads === 1 ? 'old answer' : 'browser conclusion',
         turn: handoffReads === 1 ? 1 : 2,
+        truncated: false,
+      })
+    }
+    if (url.pathname === '/side-chat/sync') {
+      syncReads += 1
+      return json(res, 200, {
+        ok: true,
+        childSessionId: url.searchParams.get('child'),
+        parentSessionId: url.searchParams.get('parent'),
+        forkPoint: 7,
+        turns: 1,
+        text: 'main-line progress after fork',
         truncated: false,
       })
     }
@@ -121,7 +135,7 @@ function createFixtureServer() {
       for (const sessionId of Object.keys(modes)) modes[sessionId] = 'consult'
     },
     state() {
-      return { handoffReads, mode, modes }
+      return { handoffReads, syncReads, mode, modes }
     },
   }
 }

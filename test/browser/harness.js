@@ -200,10 +200,12 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
     calls.submits = 0
 
     const pane = byName('sidebar.right.pane.tab')
+    const paneInjected = byName('sidebar.right.pane.tab').definition.inject()
     mount('mode-root', React.createElement(pane.component, {
       useResource: () => ({
         value: {
           childSessionId: 'session-child-browser',
+          origin: { parentSessionId: 'session-main' },
           reference: { sessionId: 'session-child-browser' },
         },
       }),
@@ -212,7 +214,38 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       }),
       SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
       renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      t: (key) => key,
+      ...paneInjected,
     }))
+
+    const syncReadsBefore = (await fetch('/__test/state').then((response) => response.json())).syncReads
+    const syncControl = await waitFor(
+      () => document.querySelector('#mode-root .dsc-sync-control'),
+      'main-line sync control',
+    )
+    syncControl.click()
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const syncState = await fetch('/__test/state').then((response) => response.json())
+    if (document.querySelector('.dsc-sync[data-dsc-own]') === null) {
+      throw new Error(`browser harness: sync failed before review (reads=${syncState.syncReads}, title=${syncControl.title})`)
+    }
+    const syncReview = await waitFor(
+      () => document.querySelector('.dsc-sync[data-dsc-own]'),
+      'main-line sync review',
+      4000,
+    )
+    const syncConfirm = Array.from(syncReview.querySelectorAll('.dsc-dialog-actions button')).find(
+      (button) => button.textContent === 'sync.confirm',
+    )
+    if (syncConfirm === undefined) throw new Error('browser harness: sync confirmation missing')
+    syncConfirm.click()
+    await waitFor(
+      () => document.querySelector('#mode-root .dsc-sync-control')?.dataset.state === 'done',
+      'main-line sync done',
+      3000,
+    )
+    const syncReadsAfter = (await fetch('/__test/state').then((response) => response.json())).syncReads
+    if (syncReadsAfter !== syncReadsBefore + 1) throw new Error('browser harness: sync was not fetched once')
 
     const modeButton = await waitFor(
       () => document.querySelector('#mode-root .dsc-mode-control'),
@@ -698,6 +731,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       useTabInfo: () => ({ tab: { contentId: `dsh-resource://sidechat/session/${second}?parent=session-main` } }),
       SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
       renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      t: (key) => key,
       ...tabInjected,
     }))
     const control = await waitFor(
@@ -780,6 +814,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       }),
       SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
       renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      t: (key) => key,
       ...tabInjected,
     }))
     mount('parallel-root', React.createElement(tab.component, {
@@ -794,6 +829,7 @@ window.__sideChatHarnessLoadId = crypto.randomUUID()
       }),
       SessionProvider: ({ children }) => React.createElement('div', { className: 'fake-session' }, children),
       renderSlot: () => React.createElement('div', { className: 'fake-conversation' }, 'conversation-body'),
+      t: (key) => key,
       ...tabInjected,
     }))
 

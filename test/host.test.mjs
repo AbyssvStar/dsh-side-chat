@@ -9,7 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
-import { apply, lastAnswer, name } from '../lib/index.js'
+import { apply, lastAnswer, mainProgress, name } from '../lib/index.js'
 
 /**
  * Build a host context whose webserver records what got registered.
@@ -133,6 +133,7 @@ test('registers both exact routes, and only when a webserver exists', () => {
       ['exact', '/side-chat/handoff', 'function'],
       ['exact', '/side-chat/context', 'function'],
       ['exact', '/side-chat/mode', 'function'],
+      ['exact', '/side-chat/sync', 'function'],
     ],
   )
 })
@@ -163,7 +164,7 @@ test('registers the routes when the webserver shows up late', () => {
 
   assert.deepEqual(
     routes.map((route) => route.path),
-    ['/side-chat/handoff', '/side-chat/context', '/side-chat/mode'],
+    ['/side-chat/handoff', '/side-chat/context', '/side-chat/mode', '/side-chat/sync'],
   )
 })
 
@@ -263,6 +264,29 @@ test('maps an unreadable side chat to 404', async () => {
   assert.match(reply.json.error, /no such session/)
 })
 
+test('mainProgress extracts one prose entry per new assistant turn', () => {
+  assert.deepEqual(mainProgress([
+    ...logWith('older outline', 0),
+    {
+      seq: 3,
+      type: 'assistant/message',
+      data: { turn: 2, step: 0, message: { content: [{ type: 'tool-call', name: 'bash' }] } },
+    },
+    {
+      seq: 4,
+      type: 'assistant/message',
+      data: { turn: 2, step: 1, message: { content: [{ type: 'text', text: 'implemented the sync route' }] } },
+    },
+    {
+      seq: 5,
+      type: 'assistant/message',
+      data: { turn: 2, step: 2, message: { content: [{ type: 'text', text: 'duplicate progress line' }] } },
+    },
+  ]), [
+    { turn: 0, text: 'older outline' },
+    { turn: 2, text: 'implemented the sync route' },
+  ])
+})
 test('lastAnswer prefers the newest prose and skips tool-only messages', () => {
   const events = [
     ...logWith('older answer', 0),
@@ -610,6 +634,72 @@ test('the context route reports a failing inject as a server error', async () =>
   assert.match(reply.json.error, /disposing/)
 })
 
+test('the sync route reads only main-line prose after the inherited cut', async () => {
+  const childEvents = logWith('side chat answer', 1)
+  const parentEvents = [
+    ...logWith('already inherited', 0),
+    {
+      seq: 3,
+      type: 'assistant/message',
+      data: { turn: 2, step: 0, message: { content: [{ type: 'text', text: 'main-line progress after fork' }] } },
+    },
+  ]
+  const closed = []
+  const { ctx, routes } = withWebServer()
+  ctx.get = (serviceName) =>
+    serviceName === 'webServer'
+      ? { register: (route) => (routes.push(route), () => {}) }
+      : {
+          async open(id) {
+            return id === 'session-child-1'
+              ? {
+                  header: { parentSession: 'session-main', isSeeded: true },
+                  inheritedEventCount: 3,
+                  read: async () => ({ events: childEvents }),
+                  close: async () => { closed.push(id) },
+                }
+              : {
+                  read: async (offset) => {
+                    assert.equal(offset, 3)
+                    return { events: parentEvents.slice(offset) }
+                  },
+                  close: async () => { closed.push(id) },
+                }
+          },
+        }
+
+  const reply = await call({ ctx, routes }, {
+    url: '/side-chat/sync?child=session-child-1&parent=session-main',
+    path: '/side-chat/sync',
+  })
+  assert.equal(reply.status, 200)
+  assert.equal(reply.json.forkPoint, 3)
+  assert.equal(reply.json.turns, 1)
+  assert.equal(reply.json.text, 'main-line progress after fork')
+  assert.deepEqual(closed, ['session-child-1', 'session-main'])
+})
+
+test('the sync route refuses a side chat from another parent', async () => {
+  const { ctx, routes } = withWebServer()
+  ctx.get = (serviceName) =>
+    serviceName === 'webServer'
+      ? { register: (route) => (routes.push(route), () => {}) }
+      : {
+          async open(id) {
+            return {
+              header: { parentSession: 'session-other', isSeeded: true },
+              inheritedEventCount: 3,
+              read: async () => ({ events: [] }),
+              close: async () => {},
+            }
+          },
+        }
+  const reply = await call({ ctx, routes }, {
+    url: '/side-chat/sync?child=session-child-1&parent=session-main',
+    path: '/side-chat/sync',
+  })
+  assert.equal(reply.status, 403)
+})
 test('the handoff route requires the parent it belongs to', async () => {
   const { ctx, routes } = withWebServer()
   const missing = await call({ ctx, routes }, { url: '/side-chat/handoff?child=session-child-1' })

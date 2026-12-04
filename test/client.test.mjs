@@ -100,7 +100,11 @@ function installBrowserStubs() {
     const target = String(url)
     requests.push({ url: target, init })
     if (target.startsWith('/side-chat/handoff')) handoffs.push(target)
-    const reply = target.startsWith('/side-chat/context') ? context : typeof handoff === 'function' ? handoff() : handoff
+    const reply =
+      target.startsWith('/side-chat/context') ? context
+        : target.startsWith('/side-chat/sync')
+          ? { status: 200, body: { ok: true, forkPoint: 3, turns: 1, text: 'main-line progress', truncated: false } }
+          : typeof handoff === 'function' ? handoff() : handoff
     return {
       ok: reply.status < 400,
       status: reply.status,
@@ -422,7 +426,7 @@ test('registers one resource protocol, one tab kind, and one turn-footer entry',
 async function waitForReview() {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const review = globalThis.document.body.children.find((element) =>
-      element.className === 'dsc-dialog dsc-review' &&
+      element.className.startsWith('dsc-dialog dsc-review') &&
       typeof element.children?.[0]?.textContent === 'string' &&
       element.children[0].textContent !== 'action.carryDraftOccupied' &&
       element.children?.some((child) => child.className === 'dsc-dialog-actions')
@@ -437,7 +441,7 @@ async function waitForReview() {
 async function waitForReplacementConfirmation() {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const review = globalThis.document.body.children.find((element) =>
-      element.className === 'dsc-dialog dsc-review' && element.children?.[0]?.textContent === 'action.carryDraftOccupied'
+      element.className.startsWith('dsc-dialog dsc-review') && element.children?.[0]?.textContent === 'action.carryDraftOccupied'
     )
     if (review !== undefined) return review
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -1189,6 +1193,56 @@ test('a turn badge reopens a closed side chat and focuses an open one', async ()
   injected = turnTail(ctx).inject('session-parent')
   injected.openTurnSideChat({ sessionId: childId, parentSessionId: 'session-parent', atSeq: 7 })
   assert.equal(ctx.calls.focus.at(-1), 'tab-existing')
+})
+test('a side chat previews and injects main-line progress only after confirmation', async () => {
+  context = { status: 200, body: { ok: true, sessionId: 'session-child-1' } }
+  const { ctx } = await loadPlugin()
+  const sink = installConversation(ctx)
+  ctx.bindings['session-parent'] = { sessionId: 'session-parent' }
+  const childId = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  const pending = injected.syncMainLine(childId)
+  const review = await waitForReview()
+  const editor = review.children.find((child) => child.className === 'dsc-review-editor')
+  const confirm = review.children
+    .find((child) => child.className === 'dsc-dialog-actions')
+    ?.children.find((child) => child.textContent === 'sync.confirm')
+  const meta = review.children.find((child) => typeof child.textContent === 'string' && child.textContent.includes('sync.turns'))
+  assert.ok(meta, 'sync review shows the number of new turns')
+  assert.ok(editor, 'sync review has an editor')
+  assert.ok(confirm, 'sync review has a confirmation button')
+  editor.value = 'edited main-line digest'
+  confirm.fire('click', {})
+  assert.equal(await pending, 'synced')
+  assert.equal(requests.filter((request) => request.url.startsWith('/side-chat/sync')).length, 1)
+  assert.deepEqual(
+    requests.at(-1).init.body,
+    JSON.stringify({ sessionId: childId, text: 'edited main-line digest', parent: 'session-parent' }),
+  )
+  assert.equal(sink.drafts.length, 0, 'sync must not touch the main composer')
+})
+
+test('a side chat refuses to inject the same unchanged digest twice', async () => {
+  context = { status: 200, body: { ok: true, sessionId: 'session-child-1' } }
+  localStorage.removeItem('dsh.side-chat.sync.v1')
+  const { ctx } = await loadPlugin()
+  const childId = await turnTail(ctx).inject('session-parent').run(7)
+  ctx.mountedSession = 'session-parent'
+  const tabSlot = ctx.slots.find((slot) => slot.definition.name === 'sidebar.right.pane.tab')
+  const injected = tabSlot.definition.inject()
+  const first = injected.syncMainLine(childId)
+  const review = await waitForReview()
+  const confirm = review.children
+    .find((child) => child.className === 'dsc-dialog-actions')
+    ?.children.find((child) => child.textContent === 'sync.confirm')
+  assert.ok(confirm, 'sync review has a confirmation button')
+  confirm.fire('click', {})
+  assert.equal(await first, 'synced')
+  await assert.rejects(injected.syncMainLine(childId), /sync\.already/)
+  assert.equal(requests.filter((request) => request.url.startsWith('/side-chat/sync')).length, 2)
+  assert.equal(requests.filter((request) => request.url.startsWith('/side-chat/context')).length, 1)
 })
 test('a comparison pair sends one question to both side chats', async () => {
   const { ctx } = await loadPlugin()
