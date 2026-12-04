@@ -75,7 +75,9 @@ function createElementStub() {
       this.listeners[type] = (this.listeners[type] ?? []).filter((candidate) => candidate !== handler)
     },
     remove() {},
-    focus() {},
+    focus() {
+      if (this.ownerDocument !== undefined) this.ownerDocument.activeElement = this
+    },
     contains() {
       return false
     },
@@ -134,12 +136,20 @@ async function loadPlugin() {
   }
   globalThis.window = { __ModuleLoader__: { load: (definition) => loads.push(definition) } }
   const body = createElementStub()
-  globalThis.document = Object.assign(createElementStub(), {
+  const documentStub = Object.assign(createElementStub(), {
     getElementById: () => null,
-    createElement: () => createElementStub(),
+    createElement: () => {
+      const element = createElementStub()
+      element.ownerDocument = documentStub
+      return element
+    },
     head: createElementStub(),
     body,
+    activeElement: body,
   })
+  body.ownerDocument = documentStub
+  documentStub.head.ownerDocument = documentStub
+  globalThis.document = documentStub
   globalThis.innerWidth = 1280
   globalThis.innerHeight = 800
   globalThis.getSelection = () => undefined
@@ -1913,6 +1923,38 @@ test('closing a side chat asks in the sidebar, then archives it', async () => {
   assert.deepEqual(ctx.calls.archive, [
     { sessionId: 'session-child-1', options: { stopActivity: true } },
   ])
+})
+
+test('a dialog keeps tab focus inside and returns it to the opener', async () => {
+  const { ctx } = await loadPlugin()
+  const trigger = createElementStub()
+  trigger.ownerDocument = globalThis.document
+  trigger.focus()
+  ctx.closeHandlers.sidechat('session-parent', {
+    id: 'tab-1',
+    navigation: { address: 'dsh-resource://sidechat/session/session-child-1?parent=session-parent&at=7' },
+  })
+
+  const dialog = globalThis.document.body.children.find((element) => element.className === 'dsc-dialog')
+  assert.ok(dialog)
+  const title = dialog.children[0]
+  assert.match(dialog.attributes['aria-labelledby'], /^dsc-side-chat-dialog-/)
+  assert.equal(title.attributes.id, dialog.attributes['aria-labelledby'])
+  const buttons = dialog.children[2].children
+  assert.equal(globalThis.document.activeElement, buttons[1], 'focus starts on the primary dialog action')
+
+  const tab = { key: 'Tab', preventDefault() { this.prevented = true } }
+  globalThis.document.fire('keydown', tab)
+  assert.equal(globalThis.document.activeElement, buttons[0], 'Tab wraps from the last control to the first')
+  assert.equal(tab.prevented, true)
+
+  const back = { key: 'Tab', shiftKey: true, preventDefault() { this.prevented = true } }
+  globalThis.document.fire('keydown', back)
+  assert.equal(globalThis.document.activeElement, buttons[1], 'Shift+Tab wraps in the other direction')
+  assert.equal(back.prevented, true)
+
+  globalThis.document.fire('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  assert.equal(globalThis.document.activeElement, trigger, 'closing restores the control that opened the dialog')
 })
 
 test('declining the archive question leaves the side chat listed', async () => {
